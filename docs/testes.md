@@ -2982,3 +2982,145 @@ C1; continuam valendo como prova da regra do registro explícito.
   período)
 - `UI-minhas-turmas-cabecalho-1366.png` (T9)
 - `UI-minhas-turmas-cabecalho-360.png` (T10)
+
+## Ajustes antes da banca, primeiro grupo de dezembro: casos de uso parciais, isolamento entre igrejas, permissões da RNF 21.4, resumo do dia e convite com sessão aberta (07 e 08/12/2026)
+
+**Escopo.** Ajustes pedidos pelo autor, sem migração de banco e sem mudar o texto do Termo de Uso
+e Sigilo:
+
+- **(1) Testes dos casos de uso que estavam Parciais.** Sair pelo menu (CSU03), matéria pela
+  API (CSU08), edição e inativação de turma (CSU17) e encerramento de atribuição pela interface
+  (CSU18). Só testes; dois botões ganharam `data-testid` (`turma-alternar-ativo` e
+  `atribuicao-encerrar`).
+- **(2) Isolamento entre igrejas para pessoa e turma.** O Admin de outra igreja não vê a pessoa
+  nem a turma na lista, recebe 404 ao abrir e ao alterar, e o banco não muda. Só testes.
+- **(3) Permissões da RNF 21.4 nas consultas de turma e de atribuição.**
+
+  | Rota | Antes | Agora |
+  |---|---|---|
+  | `GET /api/atribuicoes` e `GET /api/atribuicoes/{id}` | 200 para qualquer perfil | só a gestão; Professor e Usuario recebem 403 |
+  | `GET /api/atribuicoes/departamento/{id}` | 200 para qualquer perfil | gestão ou Professor com atribuição ativa na turma; os demais recebem 403; turma inexistente ou de outra igreja, 404 |
+  | `GET /api/atribuicoes/departamento/{id}`, campo `perfilConta` | perfil da conta de cada pessoa para todos | só para a gestão; para o Professor vem `null` |
+  | `GET /api/departamentos/{id}` | 200 para qualquer perfil | gestão ou Professor com atribuição ativa na turma; os demais recebem 403 |
+  | `GET /api/departamentos` com perfil Usuario | as turmas da atribuição | lista vazia |
+
+  No front, o perfil Usuario que chega por endereço a `/departamentos`, `/aulas/:aulaId/chamada`,
+  `/aulas/:aulaId/presencas` ou `/relatorios/ebd` volta a Minhas Turmas com o aviso "Sua conta
+  não tem perfil para operar turmas…". A Minha frequência continua aberta ao perfil Usuario.
+  Nenhuma tela do Professor ou da gestão perdeu acesso: as telas do Professor que usam a lista da
+  equipe leem só o nome, o id e a função de cada pessoa. A regra de perfil da listagem de turmas
+  passou a usar a mesma definição de perfil administrativo do restante da API, sem mudança de
+  comportamento.
+- **(4) Resumo do dia (RF38).** A turma inativada que teve aula na data entra no detalhamento e
+  nos totais. A turma inativa sem aula na data continua fora.
+- **(5) Link do convite com sessão aberta (CSU22).** Quem abre o link com uma conta conectada no
+  navegador vê "Você está conectado(a) como <e-mail>. Para ativar este convite, saia da sua conta
+  antes.", com os botões **Sair e ativar o convite** e **Voltar ao sistema**. Enquanto a sessão
+  está aberta, o convite não é validado nem consumido. A tela abre mesmo com o termo pendente na
+  sessão. Antes, quem abria o link logado caía no Painel sem aviso.
+- **(6) Aviso da tela Usuários.** A frase sobre a senha ficou restrita à redefinição: "Na
+  redefinição de acesso, a senha nunca é digitada pelo administrador."
+
+**Mudança de contrato da API.** `GET /api/atribuicoes/departamento/{id}` com uma turma que não
+existe na igreja passou de **200 com lista vazia** para **404** com `{ mensagem }`, para
+qualquer perfil, inclusive a gestão. É a mesma resposta que Matérias e Aulas já davam para
+turma inexistente (corretiva da 7.1), e vem da verificação de acesso à turma que a rota passou a
+fazer (RNF 21.4). Nenhuma tela dependia da lista vazia: o front só chama a rota a partir de uma
+turma aberta. Provas: `RF21_AcessoTurmaEAtribuicoesTests`, casos
+`AtribuicoesDaTurma_GestaoEProfessorDaTurma_DemaisRecebem403` (turma 999999 → 404) e
+`AtribuicoesDeOutraIgreja_Retorna404` (turma de outra igreja → 404). As demais mudanças de
+resposta estão na tabela do item (3).
+
+**Validação automatizada (08/12/2026):**
+
+- `dotnet build`: 0 avisos, 0 erros.
+- `dotnet test`: **257 aprovados** (238 + 19):
+  - `RF2_LogoutTests` (1, novo): o encerramento de sessão devolve o cookie `kh_token` vazio,
+    expirado, `HttpOnly`, `Secure` e com `Path=/`; a requisição seguinte recebe 401;
+  - `RF24_RF25_MateriaTests` (3, novo): criar com nome e ordem, nome repetido na turma recusado
+    (também em maiúsculas), o mesmo nome aceito em outra turma, edição, e 403 para o Professor
+    fora da turma e para o perfil Usuario;
+  - `RF17_RF18_TurmaTests` (3, novo): cadastrar, nome repetido recusado, editar, inativar e
+    reativar (a turma inativa continua na listagem), e 403 para o Professor;
+  - `RF22_EncerrarAtribuicaoTests` (2, novo): data de fim gravada, atribuição no histórico como
+    inativa e o Professor sem acesso à turma depois; 403 para o Professor;
+  - `RF7_RF17_IsolamentoIgrejaTests` (2, novo): pessoa e turma de outra igreja fora da lista,
+    404 ao abrir e ao alterar, banco sem mudança;
+  - `RF21_AcessoTurmaEAtribuicoesTests` (6, novo): as rotas da tabela do item (3), com 403 por
+    perfil, 404 para turma inexistente e de outra igreja, `perfilConta` só para a gestão e lista
+    de turmas vazia para o perfil Usuario com atribuição;
+  - `RF35_RelatorioTests` +2: turma inativada com aula Consolidada no detalhamento e nos totais;
+    turma inativada só com aula Não realizada, com a aula contada.
+- `vue-tsc -b`: limpo.
+- `npm run test`: 45 arquivos, **251 casos** (231 + 20):
+  - `rotas.spec` (11, arquivo novo, com as rotas e as guardas reais): o perfil Usuario volta a
+    Minhas Turmas com um único aviso nas quatro rotas de operação; Professor e Superintendente
+    abrem as quatro; a Minha frequência abre para o perfil Usuario; o link do convite abre com
+    sessão e termo pendente; o login com sessão volta ao Painel;
+  - `PaginaPrimeiroAcesso.spec` +3: aviso de sessão aberta sem validar o convite (e sem a frase
+    "continua valendo"); Sair encerra a sessão, valida o convite e mostra o formulário; Voltar ao
+    sistema mantém a sessão;
+  - `PaginaDepartamentosLista.spec` +3: filtro Ativas, Inativas e Todas com busca; Editar;
+    Inativar com confirmação;
+  - `MenuLateral.spec` +1: Sair limpa a sessão, chama o encerramento na API e vai ao login;
+  - `PaginaAtribuicoesDepartamento.spec` +1: Encerrar com confirmação, botão desabilitado na
+    atribuição já encerrada;
+  - `PaginaUsuariosLista.spec` +1: aviso com a frase nova e sem a frase anterior.
+- `npm run build`: ok.
+- `npm run test:e2e`: **26 aprovados** (12 `chromium` + 14 `mobile`):
+  - **E2E-10 (novo, `chromium`):** o Professor clica em Sair no menu lateral; a API responde 204,
+    a tela vai ao login, o cookie da sessão some do navegador, a API passa a responder 401 e
+    `/minhas-turmas` digitado volta ao login.
+
+Com a correção retirada, os casos novos de permissão (item 3), do resumo do dia (item 4) e das
+rotas do front reprovam.
+
+**Testes manuais (perfil `https` + `npm run dev`, desktop e 393 × 852), executados pelo autor em
+08/12/2026:**
+
+- **T1 ✔** Admin abre Usuários: o aviso traz "Na redefinição de acesso, a senha nunca é digitada
+  pelo administrador."
+- **T2 ✔** Admin copia o link de convite de uma conta e o abre numa aba nova do mesmo navegador:
+  "Definir senha de acesso" com "Você está conectado(a) como admin@…" e os dois botões.
+- **T3 ✔** Voltar ao sistema: o Painel abre e a sessão continua.
+- **T4 ✔** O link de novo e Sair e ativar o convite: aparece o formulário com o nome da pessoa do
+  convite; na outra aba, ao recarregar, a sessão está encerrada.
+- **T5 ✔** O aviso do convite termina em "…saia da sua conta antes.", sem "O convite continua
+  valendo", no desktop e a 393 × 852, com os dois botões dentro da tela e sem rolagem lateral.
+- **T6 ✔** Perfil Usuario, `/departamentos`: volta a Minhas Turmas com o aviso "Sem permissão".
+- **T7 ✔** Perfil Usuario, `/relatorios/ebd`: o mesmo retorno, com o aviso.
+- **T8 ✔** Perfil Usuario, `/aulas/1/chamada` e `/aulas/1/presencas`: volta a Minhas Turmas.
+- **T9 ✔** Perfil Usuario abre a Minha frequência pelo Painel: abre normalmente, sem aviso.
+- **T10 ✔** Perfil Usuario, `https://localhost:7054/api/atribuicoes` no navegador: 403 com
+  `{"mensagem":"Você não tem permissão para esta operação."}`.
+- **T11 ✔** Professor abre Relatórios EBD pelo menu, uma turma sua, a aba Aulas, Nova aula (o
+  campo Professor lista os professores da turma) e Ver presenças numa aula Consolidada: tudo
+  abre como antes.
+- **T12 ✔** Professor, aba Rede do navegador na abertura da turma: a lista da equipe vem com
+  `perfilConta: null` em todas as linhas; o cabeçalho da turma mostra a equipe com os nomes.
+- **T13 ✔** Admin, aba Atribuições da mesma turma, aba Rede do navegador: a resposta traz
+  `perfilConta` preenchido em todas as linhas.
+- **T14 ✔** Admin inativa a turma Adolescentes, que teve aula Consolidada em 06/09/2026, e abre o
+  Resumo do dia dessa data: a turma aparece com 1 consolidada, 1 presente e 1 ausente, e os cards
+  batem com a linha de totais. A turma foi reativada em seguida.
+- **T15 ✔** Sair pelo menu: tela de login; `/minhas-turmas` digitado volta ao login.
+
+**Observação sobre T6 e T7.** As navegações foram feitas pelo Console do navegador
+(`location.href = "/departamentos"` e `location.href = "/relatorios/ebd"`). Digitando o endereço
+na barra do Chrome, o redirecionamento para Minhas Turmas acontece, mas o aviso não chega a ser
+visto. A barreira de acesso não depende do aviso: a guarda leva a Minhas Turmas e a API recusa as
+consultas com 403.
+
+**Prints (`docs/evidencias/`, 8 arquivos):**
+
+- `UI-usuarios-aviso-redefinicao.png` (T1: aviso de Usuários com a frase nova)
+- `CSU22-convite-com-sessao-aberta.png` (T2 e T5: desktop, conectado como Admin, sem "continua
+  valendo")
+- `CSU22-convite-com-sessao-aberta-393.png` (T5: 393 × 852)
+- `RNF-21.4-turmas-ebd-usuario.png` (T6: Minhas Turmas com o aviso "Sem permissão", 393 × 852)
+- `RNF-21.4-relatorios-usuario.png` (T7: o mesmo retorno a partir de `/relatorios/ebd`)
+- `RNF-21.4-403-atribuicoes.png` (T10: 403 com a mensagem, e a aba Rede)
+- `RNF-21.5-equipe-sem-perfil-professor.png` (T12: resposta da lista da equipe aberta pelo
+  Professor, com `perfilConta: null`)
+- `RF38-resumo-turma-inativada.png` (T14: Resumo do dia de 06/09/2026 com a turma inativada e os
+  totais)
