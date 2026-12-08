@@ -7,6 +7,7 @@ import {
   validarPrimeiroAcessoApi,
 } from "../../aplicacao/servicos/authServico";
 import { obterTermoVigente } from "../../aplicacao/servicos/termoServico";
+import { usarAutenticacaoStore } from "../../aplicacao/armazenamentos/autenticacaoStore";
 import type { TermoVigenteVM } from "../../aplicacao/modelos/dtos";
 
 import TermoUsoSigilo from "../../components/termo/TermoUsoSigilo.vue";
@@ -19,6 +20,7 @@ import Button from "primevue/button";
 
 const route = useRoute();
 const router = useRouter();
+const autenticacao = usarAutenticacaoStore();
 
 const token = ref<string>("");
 
@@ -41,6 +43,13 @@ const termo = ref<TermoVigenteVM | null>(null);
 const termoCarregando = ref(false);
 const termoErro = ref("");
 const aceiteTermo = ref(false);
+
+// CSU22: com uma sessão aberta no navegador (por exemplo, o Admin que abre o link que
+// acabou de gerar), a página não valida nem ativa o convite: pede para sair antes. Ao
+// sair, o convite é validado normalmente; ele não é consumido enquanto isso.
+const sessaoAberta = ref(false);
+const saindo = ref(false);
+const contaConectada = computed(() => autenticacao.emailUsuario || "outra conta");
 
 // Entrega G: na redefinição de acesso (CSU20) a conta já tem o aceite vigente; a
 // validação do convite informa isso, a caixa some e a ativação não grava outro aceite.
@@ -83,6 +92,32 @@ onMounted(async () => {
     return;
   }
 
+  if (autenticacao.autenticado) {
+    sessaoAberta.value = true;
+    validando.value = false;
+    return;
+  }
+
+  await validarConvite();
+});
+
+async function sairEContinuar() {
+  saindo.value = true;
+  try {
+    await autenticacao.sair();
+    sessaoAberta.value = false;
+    validando.value = true;
+    await validarConvite();
+  } finally {
+    saindo.value = false;
+  }
+}
+
+function voltarAoSistema() {
+  void router.push("/");
+}
+
+async function validarConvite() {
   try {
     const dados = await validarPrimeiroAcessoApi(token.value);
     email.value = dados.email;
@@ -98,7 +133,7 @@ onMounted(async () => {
   } finally {
     validando.value = false;
   }
-});
+}
 
 function validarFormulario(): string {
   if (!novaSenha.value.trim()) return "Informe a nova senha.";
@@ -169,8 +204,34 @@ function irParaLogin() {
           </p>
         </div>
 
+        <!-- Sessão aberta no navegador: sair antes de ativar (CSU22) -->
+        <div v-if="sessaoAberta" class="login-campos" data-testid="primeiro-acesso-sessao-aberta">
+          <p class="saudacao">
+            Você está conectado(a) como <strong>{{ contaConectada }}</strong>.
+            Para ativar este convite, saia da sua conta antes. O convite continua
+            valendo.
+          </p>
+          <Button
+            label="Sair e ativar o convite"
+            icon="pi pi-sign-out"
+            class="login-botao"
+            data-testid="primeiro-acesso-sair"
+            :loading="saindo"
+            @click="sairEContinuar"
+          />
+          <Button
+            label="Voltar ao sistema"
+            icon="pi pi-arrow-left"
+            severity="secondary"
+            class="login-botao"
+            data-testid="primeiro-acesso-voltar"
+            :disabled="saindo"
+            @click="voltarAoSistema"
+          />
+        </div>
+
         <!-- Validando o convite -->
-        <div v-if="validando" class="estado-central">
+        <div v-else-if="validando" class="estado-central">
           <i class="pi pi-spin pi-spinner estado-icone"></i>
           <p class="estado-texto">Validando o convite...</p>
         </div>

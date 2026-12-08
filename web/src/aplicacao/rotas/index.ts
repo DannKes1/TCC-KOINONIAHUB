@@ -36,9 +36,12 @@ const rotas: RouteRecordRaw[] = [
     meta: { requerVisitante: true },
   },
   {
+    // CSU22: o link do convite abre mesmo com uma sessão no navegador (por exemplo, o
+    // Admin que testa o link que acabou de gerar); a página pede para sair antes de
+    // ativar, em vez de a guarda levar ao Painel sem explicação.
     path: "/primeiro-acesso",
     component: PaginaPrimeiroAcesso,
-    meta: { requerVisitante: true },
+    meta: { aceitaSessaoAberta: true },
   },
   {
     // RNF 2.5 / 13.4: aceite do Termo de Uso e Sigilo após o login. Fica fora do
@@ -74,8 +77,12 @@ const rotas: RouteRecordRaw[] = [
         meta: { requerAdmin: true },
       },
       {
+        // RNF 21.4: Turmas EBD (fora do menu do Professor desde o ajuste B1) continua aberta
+        // por endereço para a gestão e o Professor; o perfil Usuário volta a Minhas Turmas
+        // com o aviso da guarda, como na Página da Turma.
         path: "departamentos",
         component: PaginaDepartamentosLista,
+        meta: { requerGestor: true },
       },
       {
         // RF20 / Etapa 6.4: Página da Turma. As abas são rotas filhas com as URLs

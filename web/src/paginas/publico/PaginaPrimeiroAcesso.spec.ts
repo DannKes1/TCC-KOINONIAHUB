@@ -4,6 +4,8 @@ import PrimeVue from "primevue/config";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import PaginaPrimeiroAcesso from "./PaginaPrimeiroAcesso.vue";
+import { usarAutenticacaoStore } from "../../aplicacao/armazenamentos/autenticacaoStore";
+import { clienteHttp } from "../../aplicacao/servicos/clienteHttp";
 import {
   ativarPrimeiroAcessoApi,
   validarPrimeiroAcessoApi,
@@ -27,9 +29,19 @@ vi.mock("../../aplicacao/servicos/termoServico", () => ({
   })),
 }));
 
-async function montar(consulta: string) {
+async function montar(consulta: string, comSessaoDe?: string) {
   const pinia = createPinia();
   setActivePinia(pinia);
+  if (comSessaoDe) {
+    usarAutenticacaoStore().entrar({
+      ExpiraEm: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      UsuarioId: 1,
+      EmailUsuario: comSessaoDe,
+      Perfil: "Admin",
+      IgrejaId: 1,
+      PessoaId: 1,
+    });
+  }
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -134,6 +146,60 @@ describe("PaginaPrimeiroAcesso — convite, termo e senha (RF40, RNF 42.1)", () 
 
     expect(ativarPrimeiroAcessoApi).toHaveBeenCalledWith({ Token: "abc", NovaSenha: "segredo1" });
     expect(wrapper.find('[data-testid="primeiro-acesso-sucesso"]').exists()).toBe(true);
+
+    wrapper.unmount();
+  });
+});
+
+// CSU22: o link do convite aberto num navegador com sessão (por exemplo, o Admin que abre
+// o link que acabou de gerar) não leva ao Painel nem ativa nada: a página pede para sair
+// antes. Ao sair, a sessão é encerrada na API e o convite é validado normalmente.
+describe("PaginaPrimeiroAcesso — sessão aberta no navegador (CSU22)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(validarPrimeiroAcessoApi).mockClear();
+    vi.mocked(ativarPrimeiroAcessoApi).mockClear();
+  });
+
+  it("com sessão: avisa quem está conectado e não valida o convite", async () => {
+    const wrapper = await montar("?token=abc", "admin@igreja.com");
+
+    const aviso = wrapper.get('[data-testid="primeiro-acesso-sessao-aberta"]');
+    expect(aviso.text()).toContain("Você está conectado(a) como admin@igreja.com.");
+    expect(aviso.text()).toContain("Para ativar este convite, saia da sua conta antes.");
+    expect(validarPrimeiroAcessoApi).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-testid="primeiro-acesso-concluir"]').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  it("Sair e ativar o convite: encerra a sessão, valida o convite e mostra o formulário", async () => {
+    const logout = vi.spyOn(clienteHttp, "post").mockResolvedValue({ data: null } as never);
+    const wrapper = await montar("?token=abc", "admin@igreja.com");
+
+    await wrapper.get('[data-testid="primeiro-acesso-sair"]').trigger("click");
+    await flushPromises();
+
+    expect(logout).toHaveBeenCalledWith("/api/auth/logout");
+    expect(usarAutenticacaoStore().autenticado).toBe(false);
+    expect(validarPrimeiroAcessoApi).toHaveBeenCalledWith("abc");
+    expect(wrapper.find('[data-testid="primeiro-acesso-sessao-aberta"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("Olá, Maria Souza!");
+    expect(wrapper.find('[data-testid="primeiro-acesso-concluir"]').exists()).toBe(true);
+
+    logout.mockRestore();
+    wrapper.unmount();
+  });
+
+  it("Voltar ao sistema leva ao Painel sem encerrar a sessão", async () => {
+    const wrapper = await montar("?token=abc", "admin@igreja.com");
+    const router = (wrapper.vm as unknown as { $router: { currentRoute: { value: { path: string } } } }).$router;
+
+    await wrapper.get('[data-testid="primeiro-acesso-voltar"]').trigger("click");
+    await flushPromises();
+
+    expect(router.currentRoute.value.path).toBe("/");
+    expect(usarAutenticacaoStore().autenticado).toBe(true);
 
     wrapper.unmount();
   });

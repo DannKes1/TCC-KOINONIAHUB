@@ -29,6 +29,9 @@ export function aplicarGuardas(router: Router) {
     const requerAdmin = Boolean(to.meta?.requerAdmin);
     const requerGestor = Boolean(to.meta?.requerGestor);
     const telaTermo = Boolean(to.meta?.telaTermo);
+    // Tela pública que trata a sessão aberta por conta própria (o primeiro acesso pede
+    // para sair antes de ativar o convite): o termo pendente da sessão não a desvia.
+    const aceitaSessaoAberta = Boolean(to.meta?.aceitaSessaoAberta);
 
     if (requerAutenticacao && !autenticacao.autenticado) {
       return { path: "/login", query: { redirecionar: to.fullPath } };
@@ -40,7 +43,7 @@ export function aplicarGuardas(router: Router) {
 
     // RNF 2.5 / 13.4: com aceite do Termo de Uso e Sigilo pendente, a única tela
     // da sessão é /termo; o destino original volta pela query após o aceite.
-    if (autenticacao.autenticado && autenticacao.termoPendente && !telaTermo) {
+    if (autenticacao.autenticado && autenticacao.termoPendente && !telaTermo && !aceitaSessaoAberta) {
       return { path: "/termo", query: { redirecionar: to.fullPath } };
     }
 
