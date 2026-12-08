@@ -167,6 +167,8 @@ describe("PaginaPrimeiroAcesso — sessão aberta no navegador (CSU22)", () => {
     const aviso = wrapper.get('[data-testid="primeiro-acesso-sessao-aberta"]');
     expect(aviso.text()).toContain("Você está conectado(a) como admin@igreja.com.");
     expect(aviso.text()).toContain("Para ativar este convite, saia da sua conta antes.");
+    // O convite ainda não foi validado nesse ponto: o aviso não promete que ele vale.
+    expect(aviso.text()).not.toContain("continua valendo");
     expect(validarPrimeiroAcessoApi).not.toHaveBeenCalled();
     expect(wrapper.find('[data-testid="primeiro-acesso-concluir"]').exists()).toBe(false);
 

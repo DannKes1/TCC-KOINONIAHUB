@@ -208,8 +208,7 @@ function irParaLogin() {
         <div v-if="sessaoAberta" class="login-campos" data-testid="primeiro-acesso-sessao-aberta">
           <p class="saudacao">
             Você está conectado(a) como <strong>{{ contaConectada }}</strong>.
-            Para ativar este convite, saia da sua conta antes. O convite continua
-            valendo.
+            Para ativar este convite, saia da sua conta antes.
           </p>
           <Button
             label="Sair e ativar o convite"
