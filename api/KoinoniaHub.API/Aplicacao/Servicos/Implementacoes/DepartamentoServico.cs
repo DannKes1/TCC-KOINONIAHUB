@@ -51,9 +51,7 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
         public async Task<List<DepartamentoRespostaDto>> ListarAsync(int igrejaId, int usuarioId, string perfil)
         {
-            
-            var perfisAdministrativos = new[] { "Admin", "Pastor", "Superintendente" };
-            if (perfisAdministrativos.Contains(perfil, StringComparer.OrdinalIgnoreCase))
+            if (Perfis.EhAdministrativo(perfil))
             {
                 var todos = await _repositorio.ListarAsync(igrejaId);
                 return todos.Select(Mapear).ToList();

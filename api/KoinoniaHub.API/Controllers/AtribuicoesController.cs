@@ -74,6 +74,15 @@ namespace KoinoniaHub.API.Controllers
             }
 
             var resposta = await _servico.ListarPorDepartamentoAsync(igrejaId, departamentoId, funcao, ativo);
+
+            // O perfil da conta de cada pessoa só serve ao aviso da aba Atribuições, que é da
+            // gestão (RNF 21.5); o professor da turma vê a equipe sem o perfil dos colegas.
+            if (!Perfis.EhAdministrativo(perfil))
+            {
+                foreach (var atribuicao in resposta)
+                    atribuicao.PerfilConta = null;
+            }
+
             return Ok(resposta);
         }
 

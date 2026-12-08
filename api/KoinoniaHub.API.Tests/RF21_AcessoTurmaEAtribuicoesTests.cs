@@ -11,7 +11,8 @@ namespace KoinoniaHub.API.Tests
     // operação e a atribuição ativa define as turmas.
     // - GET /api/atribuicoes e GET /api/atribuicoes/{id}: só a gestão (RNFs 21.1 e 23.1).
     // - GET /api/atribuicoes/departamento/{id} e GET /api/departamentos/{id}: gestão ou
-    //   perfil Professor com atribuição ativa na turma; turma inexistente → 404.
+    //   perfil Professor com atribuição ativa na turma; turma inexistente → 404. O perfil da
+    //   conta dos colegas (perfilConta) vai só para a gestão (RNF 21.5).
     // - GET /api/departamentos: a conta de perfil Usuário recebe lista vazia, mesmo com
     //   atribuição; o Professor, só as turmas da sua atribuição (RF19_ListarTurmasTests).
     public class RF21_AcessoTurmaEAtribuicoesTests : IClassFixture<KoinoniaHubWebApplicationFactory>
@@ -60,6 +61,36 @@ namespace KoinoniaHub.API.Tests
             Assert.Equal(HttpStatusCode.Forbidden, perfilUsuario.StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, inexistente.StatusCode);
             Assert.False(string.IsNullOrWhiteSpace(await MensagemAsync(foraDaTurma)));
+        }
+
+        // RNF 21.5: o perfil da conta de cada pessoa da equipe vai só para a gestão (aviso da
+        // aba Atribuições); o professor da turma recebe a equipe com nome e função, sem o perfil.
+        [Fact]
+        public async Task AtribuicoesDaTurma_PerfilContaSoParaAGestao()
+        {
+            var (cenario, admin, professor, _) = await PrepararAsync("rf21acF");
+            var rota = $"/api/atribuicoes/departamento/{cenario.TurmaComAtribuicaoId}?ativo=true";
+
+            using (var json = JsonDocument.Parse(await (await admin.GetAsync(rota)).Content.ReadAsStringAsync()))
+            {
+                var perfis = json.RootElement.EnumerateArray()
+                    .Select(a => a.GetProperty("perfilConta").GetString()).OrderBy(p => p).ToArray();
+                Assert.Equal(new[] { "Professor", "Usuario" }, perfis);
+            }
+
+            var doProfessor = await professor.GetAsync(rota);
+            Assert.Equal(HttpStatusCode.OK, doProfessor.StatusCode);
+            using (var json = JsonDocument.Parse(await doProfessor.Content.ReadAsStringAsync()))
+            {
+                var equipe = json.RootElement.EnumerateArray().ToList();
+                Assert.Equal(2, equipe.Count);
+                Assert.All(equipe, a =>
+                {
+                    Assert.Equal(JsonValueKind.Null, a.GetProperty("perfilConta").ValueKind);
+                    Assert.False(string.IsNullOrWhiteSpace(a.GetProperty("pessoaNome").GetString()));
+                    Assert.False(string.IsNullOrWhiteSpace(a.GetProperty("funcao").GetString()));
+                });
+            }
         }
 
         [Fact]
