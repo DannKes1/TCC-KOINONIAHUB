@@ -1,9 +1,10 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import MenuLateral from "./MenuLateral.vue";
 import { usarAutenticacaoStore } from "../../aplicacao/armazenamentos/autenticacaoStore";
+import { clienteHttp } from "../../aplicacao/servicos/clienteHttp";
 
 // Registro do projeto, 7.2, "Menu lateral por perfil": Professor não vê Pessoas nem Usuários;
 // Usuario vê só Painel, Minhas Turmas e Meus Dados. Etapa 6.2: "Igreja" (RF44) só
@@ -97,5 +98,52 @@ describe("MenuLateral por perfil", () => {
     const itens = itensDoMenu(await montarComPerfil("Usuario"));
 
     expect(itens).toEqual(["Painel", "Minhas Turmas", "Meus Dados"]);
+  });
+});
+
+// CSU03 (Realizar Logout): Sair no menu limpa o estado local, aciona o encerramento da
+// sessão na API e leva à tela de login. O cookie expirado e o 401 seguinte estão no xUnit
+// RF2_LogoutTests; o percurso no navegador, no E2E-10.
+describe("MenuLateral — Sair (CSU03)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("Sair limpa a sessão, chama o logout da API e volta para o login", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const autenticacao = usarAutenticacaoStore();
+    autenticacao.entrar({
+      ExpiraEm: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      UsuarioId: 1,
+      EmailUsuario: "professor@teste.com",
+      Perfil: "Professor",
+      IgrejaId: 1,
+      PessoaId: 1,
+    });
+    const logout = vi.spyOn(clienteHttp, "post").mockResolvedValue({ data: null } as never);
+
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/", component: { template: "<div />" } },
+        { path: "/login", component: { template: "<div />" } },
+      ],
+    });
+    await router.push("/");
+    await router.isReady();
+    const wrapper = mount(MenuLateral, { global: { plugins: [pinia, router] } });
+
+    expect(autenticacao.autenticado).toBe(true);
+    await wrapper.get("button.sidebar-sair").trigger("click");
+    await flushPromises();
+
+    expect(autenticacao.autenticado).toBe(false);
+    expect(localStorage).toHaveLength(0);
+    expect(logout).toHaveBeenCalledWith("/api/auth/logout");
+    expect(router.currentRoute.value.path).toBe("/login");
+
+    logout.mockRestore();
+    wrapper.unmount();
   });
 });

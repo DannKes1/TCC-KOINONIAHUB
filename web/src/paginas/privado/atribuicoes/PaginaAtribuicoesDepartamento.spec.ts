@@ -7,6 +7,8 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import {
   atualizarAtribuicao,
   criarAtribuicao,
+  encerrarAtribuicao,
+  listarAtribuicoesPorDepartamento,
   obterAtribuicao,
 } from "../../../aplicacao/servicos/atribuicoesServico";
 import { listarPessoas } from "../../../aplicacao/servicos/pessoasServico";
@@ -15,8 +17,10 @@ import PaginaAtribuicoesDepartamento from "./PaginaAtribuicoesDepartamento.vue";
 // Etapa 7.1 (RNF 21.5): na lista de atribuições da turma, a pessoa sem conta de
 // acesso e a pessoa com conta de perfil Usuário recebem uma tag ao lado do nome;
 // quem tem conta Professor ou administrativa não recebe nada.
+const { requererConfirmacao } = vi.hoisted(() => ({ requererConfirmacao: vi.fn() }));
+
 vi.mock("primevue/useconfirm", () => ({
-  useConfirm: () => ({ require: vi.fn(), close: vi.fn() }),
+  useConfirm: () => ({ require: requererConfirmacao, close: vi.fn() }),
 }));
 
 vi.mock("../../../aplicacao/armazenamentos/autenticacaoStore", () => ({
@@ -235,6 +239,47 @@ describe("PaginaAtribuicoesDepartamento — erro dentro do diálogo (Corretiva G
     expect(atualizarAtribuicao).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-testid="atribuicao-edicao-erro"]')!.textContent).toContain(RECUSA);
     expect(wrapper.text()).not.toContain(RECUSA);
+
+    wrapper.unmount();
+  });
+});
+
+// CSU18 FA1 (encerrar atribuição) pela tela: o botão pede confirmação, só depois chama o
+// encerramento e recarrega a lista; a atribuição já encerrada não oferece o botão ativo.
+// A data de fim gravada e o 403 do Professor estão no xUnit RF22_EncerrarAtribuicaoTests.
+describe("PaginaAtribuicoesDepartamento — encerrar atribuição (CSU18 FA1)", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    requererConfirmacao.mockReset();
+    vi.mocked(encerrarAtribuicao).mockReset();
+    vi.mocked(listarAtribuicoesPorDepartamento).mockClear();
+  });
+
+  it("Encerrar pede confirmação, chama o encerramento e recarrega; a encerrada fica sem a ação", async () => {
+    vi.mocked(listarAtribuicoesPorDepartamento).mockResolvedValueOnce([
+      atribuicao(1, "Paula Lima", "Professor"),
+      { ...atribuicao(4, "Rui Costa", "Professor"), ativo: false, dataFim: "2026-06-01T12:00:00Z" },
+    ]);
+    vi.mocked(encerrarAtribuicao).mockResolvedValue(undefined);
+    const wrapper = await montar();
+
+    const linha = (nome: string) => wrapper.findAll("tbody tr").find((l) => l.text().includes(nome))!;
+    expect(linha("Rui Costa").get('[data-testid="atribuicao-encerrar"]').attributes("disabled")).toBeDefined();
+
+    await linha("Paula Lima").get('[data-testid="atribuicao-encerrar"]').trigger("click");
+
+    expect(requererConfirmacao).toHaveBeenCalledTimes(1);
+    const opcoes = requererConfirmacao.mock.calls[0]![0];
+    expect(opcoes.header).toBe("Encerrar atribuição");
+    expect(opcoes.message).toBe('Deseja encerrar a atribuição "Auxiliar" de "Paula Lima"?');
+    expect(opcoes.acceptLabel).toBe("Encerrar");
+    expect(encerrarAtribuicao).not.toHaveBeenCalled();
+
+    await opcoes.accept();
+    await flushPromises();
+
+    expect(encerrarAtribuicao).toHaveBeenCalledWith(1);
+    expect(listarAtribuicoesPorDepartamento).toHaveBeenCalledTimes(2);
 
     wrapper.unmount();
   });

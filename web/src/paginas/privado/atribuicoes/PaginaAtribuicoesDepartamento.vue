@@ -502,6 +502,7 @@ onMounted(carregarTela);
                   data.ativo ? 'Encerrar atribuição' : 'Atribuição já encerrada'
                 "
                 :disabled="carregando || !data.ativo"
+                data-testid="atribuicao-encerrar"
                 @click="confirmarEncerramento(data)"
               />
             </div>

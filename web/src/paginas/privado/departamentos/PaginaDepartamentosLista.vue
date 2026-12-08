@@ -349,6 +349,7 @@ onMounted(carregarLista);
                 size="small"
                 v-tooltip.top="data.ativo ? 'Desativar' : 'Ativar'"
                 :disabled="carregando"
+                data-testid="turma-alternar-ativo"
                 @click="confirmarAlternarAtivo(data)"
               />
               <Button
