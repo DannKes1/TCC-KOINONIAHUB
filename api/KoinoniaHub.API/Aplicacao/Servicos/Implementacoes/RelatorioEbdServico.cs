@@ -110,8 +110,13 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 .ToListAsync();
             var porAula = contagens.ToDictionary(c => c.AulaId);
 
+            // Turmas ativas e, mesmo inativadas depois, as que tiveram aula na data: assim os
+            // totais de presença, ausência e visitantes cobrem as mesmas aulas que os totais
+            // de aulas e as listas de Não realizadas e pendentes (RF38, RNF 38.4).
+            var turmasComAulaNaData = aulasDoDia.Select(a => a.DepartamentoId).Distinct().ToList();
+
             var departamentos = await _db.Departamentos.AsNoTracking()
-                .Where(d => d.IgrejaId == igrejaId && d.Ativo)
+                .Where(d => d.IgrejaId == igrejaId && (d.Ativo || turmasComAulaNaData.Contains(d.Id)))
                 .OrderBy(d => d.Nome)
                 .Select(d => new { d.Id, d.Nome })
                 .ToListAsync();

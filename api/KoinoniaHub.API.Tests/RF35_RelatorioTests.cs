@@ -4,6 +4,7 @@ using System.Text.Json;
 using KoinoniaHub.API.Dominio.Entidades;
 using KoinoniaHub.API.Infraestrutura.Dados;
 using KoinoniaHub.API.Tests.Infraestrutura;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KoinoniaHub.API.Tests
@@ -345,6 +346,81 @@ namespace KoinoniaHub.API.Tests
             Assert.True(turma.GetProperty("pendenteFechamento").GetBoolean());
 
             Assert.NotEqual(0, consolidada);
+        }
+
+        // RF38 / RNF 38.4: a turma inativada depois da data continua no resumo daquela data,
+        // com as presenças da sua aula Consolidada nos totais; os totais de presença e o de
+        // aulas cobrem as mesmas aulas. Turma inativa sem aula na data não aparece.
+        [Fact]
+        public async Task ResumoDia_TurmaInativadaDepoisDaData_EntraNoDetalhamentoENosTotais()
+        {
+            var cenario = await CenarioAula.CriarAsync(_fabrica, "rf38inat");
+            var dia = DateTime.SpecifyKind(DateTime.UtcNow.Date.AddDays(-7), DateTimeKind.Utc).AddHours(9);
+            await cenario.CriarAulaEmAsync(_fabrica, dia, SituacaoAula.Consolidada, 2,
+                (cenario.MatriculaAId, true), (cenario.MatriculaBId, false));
+
+            int turmaInativaSemAulaId;
+            using (var escopo = _fabrica.Services.CreateScope())
+            {
+                var db = escopo.ServiceProvider.GetRequiredService<KoinoniaHubDbContext>();
+                var turma = await db.Departamentos.SingleAsync(d => d.Id == cenario.TurmaId);
+                turma.Ativo = false;
+                var semAula = new Departamento { Nome = "Turma inativa sem aula rf38inat", IgrejaId = cenario.IgrejaId, Ativo = false };
+                db.Departamentos.Add(semAula);
+                await db.SaveChangesAsync();
+                turmaInativaSemAulaId = semAula.Id;
+            }
+
+            var admin = await CenarioAcessoPessoa.ClienteAutenticadoAsync(_fabrica, cenario.EmailAdmin);
+            var resposta = await admin.GetAsync($"/api/relatorios/ebd/resumo-dia?data={dia:yyyy-MM-dd}");
+
+            Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+            using var json = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());
+            var raiz = json.RootElement;
+            var turmas = raiz.GetProperty("turmas").EnumerateArray().ToList();
+
+            var inativada = Assert.Single(turmas, t => t.GetProperty("departamentoId").GetInt32() == cenario.TurmaId);
+            Assert.Equal(1, inativada.GetProperty("presentes").GetInt32());
+            Assert.Equal(1, inativada.GetProperty("ausentes").GetInt32());
+            Assert.Equal(2, inativada.GetProperty("visitantes").GetInt32());
+            Assert.Equal(1, inativada.GetProperty("aulasConsolidadas").GetInt32());
+            Assert.DoesNotContain(turmas, t => t.GetProperty("departamentoId").GetInt32() == turmaInativaSemAulaId);
+
+            Assert.Equal(1, raiz.GetProperty("totalPresentes").GetInt32());
+            Assert.Equal(1, raiz.GetProperty("totalAusentes").GetInt32());
+            Assert.Equal(2, raiz.GetProperty("totalVisitantes").GetInt32());
+            Assert.Equal(1, raiz.GetProperty("totalAulasConsolidadas").GetInt32());
+        }
+
+        // A mesma regra vale quando a única aula da turma inativada na data é Não realizada:
+        // a linha da turma aparece com a aula contada e sem presença.
+        [Fact]
+        public async Task ResumoDia_TurmaInativadaSoComAulaNaoRealizada_ApareceComAAulaContada()
+        {
+            var cenario = await CenarioAula.CriarAsync(_fabrica, "rf38inatnr");
+            var dia = DateTime.SpecifyKind(DateTime.UtcNow.Date.AddDays(-7), DateTimeKind.Utc).AddHours(9);
+            var naoRealizada = await cenario.CriarAulaEmAsync(_fabrica, dia, SituacaoAula.NaoRealizada, 0);
+
+            using (var escopo = _fabrica.Services.CreateScope())
+            {
+                var db = escopo.ServiceProvider.GetRequiredService<KoinoniaHubDbContext>();
+                (await db.Departamentos.SingleAsync(d => d.Id == cenario.TurmaId)).Ativo = false;
+                await db.SaveChangesAsync();
+            }
+
+            var admin = await CenarioAcessoPessoa.ClienteAutenticadoAsync(_fabrica, cenario.EmailAdmin);
+            var resposta = await admin.GetAsync($"/api/relatorios/ebd/resumo-dia?data={dia:yyyy-MM-dd}");
+
+            Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+            using var json = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());
+            var raiz = json.RootElement;
+            var turma = Assert.Single(raiz.GetProperty("turmas").EnumerateArray(),
+                t => t.GetProperty("departamentoId").GetInt32() == cenario.TurmaId);
+            Assert.Equal(1, turma.GetProperty("aulasNaoRealizadas").GetInt32());
+            Assert.False(turma.GetProperty("temChamada").GetBoolean());
+            Assert.Equal(0, turma.GetProperty("presentes").GetInt32());
+            Assert.Equal(1, raiz.GetProperty("totalAulasNaoRealizadas").GetInt32());
+            Assert.Equal(naoRealizada, Assert.Single(raiz.GetProperty("aulasNaoRealizadas").EnumerateArray()).GetProperty("id").GetInt32());
         }
 
         [Fact]
