@@ -291,3 +291,21 @@ describe("PaginaUsuariosLista — erro da API dentro do diálogo (Corretiva G3)"
     wrapper.unmount();
   });
 });
+
+// CSU19 e RNF 15.3: o aviso da página não pode negar o que o diálogo de criação oferece
+// (definir a senha inicial manualmente); a regra absoluta vale para a redefinição de
+// acesso, que é sempre por convite.
+describe("PaginaUsuariosLista — aviso da página (CSU19, RNF 15.3)", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("restringe a frase sobre a senha à redefinição de acesso", async () => {
+    const wrapper = await montar();
+
+    expect(wrapper.text()).toContain("Na redefinição de acesso, a senha nunca é digitada pelo administrador.");
+    expect(wrapper.text()).not.toContain("convite. A senha nunca é digitada pelo administrador.");
+
+    wrapper.unmount();
+  });
+});
