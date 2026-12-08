@@ -135,20 +135,25 @@ const rotas: RouteRecordRaw[] = [
         path: "departamentos/:departamentoId/minha-frequencia",
         component: PaginaMinhaFrequencia,
       },
+      // RNF 21.4: chamada, presenças e relatórios são da área de operação, como a
+      // Página da Turma; o perfil Usuário volta a Minhas Turmas com o aviso, em vez de
+      // abrir a tela e receber 403 em cada consulta.
       {
         path: "aulas/:aulaId/chamada",
         component: PaginaChamadaAula,
         // Barra de ações sticky (Salvar · Consolidar): o LayoutPrincipal tira o
         // overflow do <main> só aqui.
-        meta: { barraAcoes: true },
+        meta: { barraAcoes: true, requerGestor: true },
       },
       {
         path: "aulas/:aulaId/presencas",
         component: PaginaPresencasAula,
+        meta: { requerGestor: true },
       },
       {
         path: "relatorios/ebd",
         component: PaginaRelatoriosEbd,
+        meta: { requerGestor: true },
       },
     ],
   },

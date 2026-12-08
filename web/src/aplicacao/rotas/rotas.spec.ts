@@ -10,10 +10,13 @@ import { setToastHandler, type ToastPayload } from "../servicos/notificacoes";
 vi.mock("../../paginas/privado/PaginaTermo.vue", () => ({ default: { template: "<div />" } }));
 
 // As rotas reais do sistema com as guardas (guardas.spec usa rotas de exemplo):
-// - RNF 21.4: Turmas EBD (/departamentos) exige perfil gestor, como a Página da Turma; o
-//   perfil Usuário volta a Minhas Turmas com o aviso, o Professor e a gestão abrem.
+// - RNF 21.4: Turmas EBD (/departamentos), a chamada, as presenças da aula e os relatórios
+//   exigem perfil gestor, como a Página da Turma; o perfil Usuário volta a Minhas Turmas com
+//   o aviso, o Professor e a gestão abrem. A frequência do aluno segue aberta ao Usuário.
 // - CSU22: o link do convite (/primeiro-acesso) abre mesmo com uma sessão no navegador,
 //   inclusive com o termo pendente, para a página pedir que se saia antes de ativar.
+const ROTAS_DE_OPERACAO = ["/departamentos", "/aulas/5/chamada", "/aulas/5/presencas", "/relatorios/ebd"];
+
 function entrarComo(perfil: string, termoPendente = false) {
   usarAutenticacaoStore().entrar({
     ExpiraEm: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -38,17 +41,17 @@ describe("rotas do sistema com as guardas", () => {
     await router.push("/login");
   });
 
-  it("Turmas EBD: perfil Usuário vai para Minhas Turmas com um único aviso", async () => {
+  it.each(ROTAS_DE_OPERACAO)("%s: perfil Usuário vai para Minhas Turmas com um único aviso", async (rota) => {
     entrarComo("Usuario");
 
-    await router.push("/departamentos");
+    await router.push(rota);
 
     expect(router.currentRoute.value.path).toBe("/minhas-turmas");
     expect(toasts).toHaveLength(1);
     expect(toasts[0]).toMatchObject({ severity: "warn", summary: "Sem permissão", detail: AVISO_SEM_PERFIL_OPERACIONAL });
   });
 
-  it("Turmas EBD: Professor e gestão abrem por endereço, sem aviso", async () => {
+  it.each(ROTAS_DE_OPERACAO)("%s: Professor e gestão abrem por endereço, sem aviso", async (rota) => {
     for (const perfil of ["Professor", "Superintendente"]) {
       // Cada perfil parte do login: navegar para a rota atual não executaria a guarda.
       setActivePinia(createPinia());
@@ -56,10 +59,19 @@ describe("rotas do sistema com as guardas", () => {
       expect(router.currentRoute.value.path).toBe("/login");
       entrarComo(perfil);
 
-      await router.push("/departamentos");
+      await router.push(rota);
 
-      expect(router.currentRoute.value.path, perfil).toBe("/departamentos");
+      expect(router.currentRoute.value.path, perfil).toBe(rota);
     }
+    expect(toasts).toHaveLength(0);
+  });
+
+  it("frequência do aluno continua aberta ao perfil Usuário", async () => {
+    entrarComo("Usuario");
+
+    await router.push("/departamentos/7/minha-frequencia");
+
+    expect(router.currentRoute.value.path).toBe("/departamentos/7/minha-frequencia");
     expect(toasts).toHaveLength(0);
   });
 
