@@ -1,5 +1,6 @@
 ﻿using KoinoniaHub.API.Aplicacao.DTOs.Requisicoes;
 using KoinoniaHub.API.Aplicacao.DTOs.Respostas;
+using KoinoniaHub.API.Aplicacao.Seguranca;
 using KoinoniaHub.API.Aplicacao.Servicos.Interfaces;
 using KoinoniaHub.API.Dominio.Entidades;
 using KoinoniaHub.API.Dominio.Interfaces.Repositorios;
@@ -58,7 +59,12 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 return todos.Select(Mapear).ToList();
             }
 
-            
+            // RNF 21.4: conta de perfil Usuário não opera turma, ainda que a pessoa tenha
+            // atribuição; a listagem não lhe oferece turma alguma (mesma regra de
+            // AutorizacaoEbdServico e de Minhas Turmas).
+            if (!Perfis.EhProfessor(perfil))
+                return new List<DepartamentoRespostaDto>();
+
             var usuario = await _db.Usuarios.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == usuarioId && u.IgrejaId == igrejaId);
 
