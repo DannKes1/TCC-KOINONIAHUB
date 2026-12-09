@@ -179,15 +179,15 @@ export async function criarSemente(apiURL: string): Promise<Semente> {
       mobile: await criarTurmaComAlunos(api, `Turma Chamada Celular E2E ${id}`, "Chamada Celular", professor.pessoaId),
     };
 
-    // E2E-06: aula Consolidada há uma semana, com A e B presentes e C ausente.
+    // E2E-06: aula Consolidada de hoje, com A e B presentes e C ausente. É de hoje porque
+    // só é aluno da aula quem estava matriculado na data dela (regra única de aluno da
+    // aula), e a semente matricula pela API, com a data do registro.
     const baseReabertura = await criarTurmaComAlunos(api, `Turma Reabertura E2E ${id}`, "Reabertura", professor.pessoaId);
     const temaReabertura = "Aula para reabrir E2E";
-    const umaSemanaAtras = new Date();
-    umaSemanaAtras.setDate(umaSemanaAtras.getDate() - 7);
     const aulaReabertura = await criarAula(api, {
       materiaId: baseReabertura.materiaId,
       professorId: professor.pessoaId,
-      data: umaSemanaAtras,
+      data: new Date(),
       tema: temaReabertura,
     });
     const chamadaReabertura = await obterChamada(api, aulaReabertura.id);

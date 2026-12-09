@@ -54,7 +54,9 @@ test.describe("E2E-M2 celular — largura do documento nas telas administrativas
     const aula = await criarAula(api, {
       materiaId,
       professorId: professor.pessoaId,
-      data: new Date("2026-02-01T12:00:00Z"),
+      // Hoje: os alunos da semente foram matriculados hoje e só é aluno da aula quem
+      // estava matriculado na data dela.
+      data: new Date(),
       tema: "Largura E2E-M2",
     });
 

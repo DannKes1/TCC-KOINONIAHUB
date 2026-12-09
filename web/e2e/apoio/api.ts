@@ -179,7 +179,8 @@ export async function criarAula(
   return { id: Number(r.id) };
 }
 
-// Lista da chamada (RF32): uma linha por matrícula ativa, com o estado gravado.
+// Lista da chamada (RF32): uma linha por aluno da aula (matriculado na turma na data
+// dela), com o estado gravado.
 export async function obterChamada(
   api: APIRequestContext,
   aulaId: number,
