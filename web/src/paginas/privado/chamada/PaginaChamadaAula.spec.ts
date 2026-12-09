@@ -286,4 +286,47 @@ describe("PaginaChamadaAula", () => {
       wrapper.unmount();
     });
   });
+
+  // RF32: o 400 de "não estava matriculado" (a matrícula mudou depois de a tela abrir) não
+  // grava nada; a lista volta a ser a da API e o que já estava marcado nas linhas que
+  // continuam, mais os visitantes digitados, fica como estava, ainda não salvo.
+  describe("400 no salvar: a lista é recarregada", () => {
+    it("tira quem não é mais aluno da aula, mantém o que foi marcado e mostra a mensagem", async () => {
+      const MENSAGEM = "Caio não estava matriculado(a) na turma na data da aula. Nada foi gravado.";
+      const { wrapper } = await montar([item(1, "Ana", true), item(2, "Bia", true), item(3, "Caio", true)]);
+
+      // Ana marcada como presente na tela, ainda não salva.
+      await wrapper.findAll('[data-testid="chamada-linha"]')[0]!.trigger("click");
+      await flushPromises();
+
+      // A API recusa e, na nova leitura, Caio não está mais na aula.
+      vi.mocked(registrarChamada).mockRejectedValueOnce({ response: { status: 400, data: { mensagem: MENSAGEM } } });
+      vi.mocked(listarChamadaCompleta).mockClear();
+      vi.mocked(listarChamadaCompleta).mockImplementation(async () => [item(1, "Ana", true), item(2, "Bia", true)]);
+
+      await wrapper.get('[data-testid="chamada-salvar"]').trigger("click");
+      await flushPromises();
+
+      expect(listarChamadaCompleta).toHaveBeenCalledTimes(1);
+      const linhas = wrapper.findAll('[data-testid="chamada-linha"]');
+      expect(linhas.map((l) => l.get('[data-testid="chamada-nome"]').text())).toEqual(["Ana", "Bia"]);
+      expect(linhas[0]!.get('[data-testid="chamada-presente"] input').element).toHaveProperty("checked", true);
+      expect(wrapper.text()).toContain(MENSAGEM);
+      expect(wrapper.get('[data-testid="chamada-estado-salvo"]').text()).not.toContain("Tudo salvo");
+      expect(toasts).not.toContain("Chamada salva com sucesso.");
+      wrapper.unmount();
+    });
+
+    it("outro erro (500) não recarrega a lista", async () => {
+      const { wrapper } = await montar();
+      vi.mocked(registrarChamada).mockRejectedValueOnce({ response: { status: 500, data: {} } });
+      vi.mocked(listarChamadaCompleta).mockClear();
+
+      await wrapper.get('[data-testid="chamada-salvar"]').trigger("click");
+      await flushPromises();
+
+      expect(listarChamadaCompleta).not.toHaveBeenCalled();
+      wrapper.unmount();
+    });
+  });
 });

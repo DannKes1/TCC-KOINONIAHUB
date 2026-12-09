@@ -249,12 +249,47 @@ function limparPresencas() {
   for (const l of linhas.value) l.presente = false;
 }
 
+// RF32: depois de um 400 no salvar nada foi gravado (por exemplo, a lista mostrava alguém
+// que não estava matriculado na data da aula, porque a matrícula mudou depois de a tela
+// abrir). A lista volta a ser a da API, e o que a pessoa já marcou nas linhas que continuam
+// nela, e os visitantes digitados, ficam como estavam, ainda não salvos.
+async function recarregarListaMantendoEdicoes() {
+  const marcadas = new Map(
+    linhas.value.map((l) => [l.alunoDepartamentoId, { presente: l.presente, observacao: l.observacao }]),
+  );
+  const visitantesDigitados = visitantes.value;
+
+  const [a, itens] = await Promise.all([
+    obterAula(aulaId.value),
+    listarChamadaCompleta(aulaId.value),
+  ]);
+  aula.value = a;
+  aplicarLista(itens ?? [], a.quantidadeVisitantes);
+
+  for (const linha of linhas.value) {
+    const marcada = marcadas.get(linha.alunoDepartamentoId);
+    if (marcada) {
+      linha.presente = marcada.presente;
+      linha.observacao = marcada.observacao;
+    }
+  }
+  visitantes.value = visitantesDigitados;
+}
+
 // RF32: lote (upsert) com todos os alunos da lista e a contagem de visitantes.
 async function gravarChamada() {
-  await registrarChamada(
-    aulaId.value,
-    montarLoteChamada(linhas.value, visitantes.value),
-  );
+  try {
+    await registrarChamada(
+      aulaId.value,
+      montarLoteChamada(linhas.value, visitantes.value),
+    );
+  } catch (e) {
+    if ((e as { response?: { status?: number } })?.response?.status === 400) {
+      // Se a recarga também falhar, vale a mensagem do salvar.
+      await recarregarListaMantendoEdicoes().catch(() => undefined);
+    }
+    throw e;
+  }
 
   const [a, itens] = await Promise.all([
     obterAula(aulaId.value),
@@ -444,7 +479,7 @@ onBeforeUnmount(() => {
         />
 
         <p v-if="!carregando && linhas.length === 0" class="chamada-vazia">
-          Nenhum aluno com matrícula ativa nesta turma.
+          Nenhum aluno matriculado nesta turma na data da aula.
         </p>
       </div>
     </LoadingOverlay>
