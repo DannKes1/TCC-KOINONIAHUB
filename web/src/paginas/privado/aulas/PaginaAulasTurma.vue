@@ -146,6 +146,16 @@ const dialogAberto = ref(false);
 
 // RF45: o mesmo diálogo serve ao cadastro (null) e à edição de uma aula Em aberto.
 const aulaEmEdicao = ref<AulaVM | null>(null);
+
+// RF24 / RF32: aula nova só em matéria ativa (a API recusa a inativa). Na edição, a matéria
+// atual da aula continua na lista mesmo inativa, marcada, para a aula antiga abrir e ser
+// salva com ela; trocar, só por uma ativa.
+const opcoesMateria = computed(() => {
+  const atual = aulaEmEdicao.value?.materiaId ?? null;
+  return materias.value
+    .filter((m) => m.ativo || m.id === atual)
+    .map((m) => (m.ativo ? m : { ...m, nome: `${m.nome} (inativa)` }));
+});
 const editando = computed(() => aulaEmEdicao.value !== null);
 
 const form = reactive({
@@ -654,7 +664,7 @@ onMounted(carregarTudo);
           <label id="aula-materia-rotulo" for="aula-materia">Matéria</label>
           <Dropdown
             v-model="form.materiaId"
-            :options="materias"
+            :options="opcoesMateria"
             optionLabel="nome"
             optionValue="id"
             filter

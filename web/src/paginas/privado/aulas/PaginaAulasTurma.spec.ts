@@ -44,6 +44,7 @@ vi.mock("../../../aplicacao/servicos/materiasServico", () => ({
   listarMaterias: vi.fn(async () => [
     { id: 1, nome: "Samuel", ativo: true, ordemExibicao: 1, departamentoId: 7, nomeDepartamento: "Jovens", criadoEm: "", atualizadoEm: null },
     { id: 2, nome: "Reis", ativo: true, ordemExibicao: 2, departamentoId: 7, nomeDepartamento: "Jovens", criadoEm: "", atualizadoEm: null },
+    { id: 3, nome: "Juízes", ativo: false, ordemExibicao: 3, departamentoId: 7, nomeDepartamento: "Jovens", criadoEm: "", atualizadoEm: null },
   ]),
 }));
 
@@ -347,6 +348,38 @@ describe("PaginaAulasTurma — Editar e Excluir aula Em aberto (RF45, 6.5)", () 
       expect(rotulo!.textContent!.trim()).toBe(texto);
       expect(rotulo!.htmlFor).toBe(combobox!.id);
     }
+  });
+
+  // RF24 / RF32: matéria inativa não recebe aula nova; a aula antiga dela continua editável
+  // com a própria matéria, marcada como inativa.
+  function nomesDasMaterias(wrapper: ReturnType<typeof mount>) {
+    const dropdown = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "aula-materia")!;
+    return (dropdown.props("options") as { nome: string }[]).map((m) => m.nome);
+  }
+
+  it("Nova aula: o seletor lista só as matérias ativas", async () => {
+    const { wrapper } = await montar();
+    wrapperAtual = wrapper;
+
+    await wrapper.get('[data-testid="aulas-nova"]').trigger("click");
+    await flushPromises();
+
+    expect(nomesDasMaterias(wrapper)).toEqual(["Samuel", "Reis"]);
+  });
+
+  it("Editar aula de matéria inativa: a matéria atual aparece marcada e a aula é salva com ela", async () => {
+    vi.mocked(listarAulasPorDepartamento).mockResolvedValueOnce([
+      aula(18, { tema: "Aula antiga", materiaId: 3, nomeMateria: "Juízes" }),
+    ] as any);
+    const { wrapper } = await montar();
+    wrapperAtual = wrapper;
+
+    await acionarNoMenu(wrapper, "Editar aula");
+
+    expect(nomesDasMaterias(wrapper)).toEqual(["Samuel", "Reis", "Juízes (inativa)"]);
+    document.querySelector<HTMLButtonElement>('[data-testid="aula-salvar"]')!.click();
+    await flushPromises();
+    expect(vi.mocked(atualizarAula).mock.calls[0]![1]).toMatchObject({ MateriaId: 3 });
   });
 
   // Corretiva G4: a validação local fica junto ao campo (sem toast) e o erro de regra da
