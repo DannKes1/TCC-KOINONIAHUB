@@ -19,7 +19,7 @@ namespace KoinoniaHub.API.Aplicacao.Excecoes
 
         private static string MontarMensagem(int quantidade) =>
             quantidade == 1
-                ? "A chamada deve ser concluída antes da consolidação: 1 aluno com matrícula ativa está sem registro de presença ou ausência."
-                : $"A chamada deve ser concluída antes da consolidação: {quantidade} alunos com matrícula ativa estão sem registro de presença ou ausência.";
+                ? "A chamada deve ser concluída antes da consolidação: 1 aluno matriculado na data da aula está sem registro de presença ou ausência."
+                : $"A chamada deve ser concluída antes da consolidação: {quantidade} alunos matriculados na data da aula estão sem registro de presença ou ausência.";
     }
 }

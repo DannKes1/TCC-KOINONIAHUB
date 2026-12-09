@@ -6,6 +6,11 @@
         public int PessoaId { get; set; }
         public string NomeAluno { get; set; } = string.Empty;
 
+        // RF35 / RF37: o relatório inclui quem saiu da turma no período ou depois; para
+        // essa matrícula, MatriculaAtiva é false e DataSaida traz a data da saída.
+        public bool MatriculaAtiva { get; set; } = true;
+        public DateTime? DataSaida { get; set; }
+
         public int TotalAulas { get; set; }
         public int Presentes { get; set; }
         public int AusentesMarcados { get; set; }

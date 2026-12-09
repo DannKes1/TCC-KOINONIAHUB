@@ -1,6 +1,7 @@
 ﻿using KoinoniaHub.API.Aplicacao.DTOs.Requisicoes;
 using KoinoniaHub.API.Aplicacao.DTOs.Respostas;
 using KoinoniaHub.API.Aplicacao.Excecoes;
+using KoinoniaHub.API.Aplicacao.Regras;
 using KoinoniaHub.API.Aplicacao.Servicos.Interfaces;
 using KoinoniaHub.API.Aplicacao.Tempo;
 using KoinoniaHub.API.Dominio.Entidades;
@@ -34,6 +35,11 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
             if (materia is null)
                 throw new InvalidOperationException("Matéria não encontrada para esta igreja.");
+
+            // RF24 / RF32: aula nova só em matéria ativa; a aula antiga de uma matéria
+            // inativada continua aberta e editável com a própria matéria.
+            if (!materia.Ativo)
+                throw new InvalidOperationException(MensagemMateriaInativa);
 
 
             var professor = await _db.Pessoas.AsNoTracking()
@@ -121,6 +127,10 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
             if (materia is null)
                 throw new InvalidOperationException("A matéria informada não pertence à turma desta aula.");
 
+            // A aula pode manter a matéria que já tem, mesmo inativa; trocar só por uma ativa.
+            if (!materia.Ativo && materia.Id != aula.MateriaId)
+                throw new InvalidOperationException(MensagemMateriaInativa);
+
             var professor = await _db.Pessoas
                 .Where(p => p.IgrejaId == igrejaId && p.Id == dto.ProfessorId)
                 .Where(p => p.Atribuicoes.Any(a =>
@@ -132,7 +142,10 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
             if (professor is null)
                 throw new InvalidOperationException("Professor não encontrado ou sem atribuição ativa de Professor neste departamento.");
 
-            aula.Data = dto.Data!.Value; // [Required] no DTO, como no cadastro
+            var novaData = dto.Data!.Value; // [Required] no DTO, como no cadastro
+            await RecusarNovaDataQueDeixaRegistroForaAsync(aula, novaData);
+
+            aula.Data = novaData;
             aula.Tema = dto.Tema;
             aula.Conteudo = dto.Conteudo;
             aula.MateriaId = materia.Id;
@@ -166,8 +179,9 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
         }
 
         // RF33 / RNFs 32.6, 33.2 e 33.3: só aulas Em aberto são consolidadas, e apenas
-        // quando todos os alunos com matrícula ativa na turma (o mesmo conjunto que a
-        // tela de chamada lista) possuem registro explícito de presença ou ausência.
+        // quando todos os alunos da aula (regra única, AlunoDaAula.DaAula: matriculados na
+        // turma no dia da aula ou com registro nela; o mesmo conjunto que a tela de chamada
+        // lista) possuem registro explícito de presença ou ausência.
         public async Task<bool> ConsolidarAsync(int igrejaId, int aulaId)
         {
             var aula = await _repositorio.ObterPorIdAsync(igrejaId, aulaId);
@@ -180,8 +194,8 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
             var alunosSemRegistro = await _db.AlunosDepartamentos
                 .AsNoTracking()
+                .Where(AlunoDaAula.DaAula(_relogio, aula))
                 .Where(m =>
-                    m.Ativo &&
                     m.DepartamentoId == departamentoId &&
                     m.Departamento.IgrejaId == igrejaId &&
                     !_db.Presencas.Any(p => p.AulaId == aulaId && p.AlunoDepartamentoId == m.Id))
@@ -195,6 +209,15 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
             if (alunosSemRegistro.Count > 0)
                 throw new ChamadaIncompletaException(alunosSemRegistro);
+
+            // Aula sem nenhum aluno da aula e sem visitantes: consolidar não registraria nada e
+            // a aula entraria nos relatórios como realizada sem ninguém (data errada ou aula
+            // anterior às matrículas). A aula só com visitantes continua consolidável.
+            if (aula.QuantidadeVisitantes == 0 &&
+                !await _db.AlunosDepartamentos.AsNoTracking()
+                    .Where(AlunoDaAula.DaAula(_relogio, aula))
+                    .AnyAsync(m => m.DepartamentoId == departamentoId && m.Departamento.IgrejaId == igrejaId))
+                throw new InvalidOperationException(AlunoDaAula.MensagemAulaSemAlunos);
 
             aula.Situacao = SituacaoAula.Consolidada;
             await _db.SaveChangesAsync();
@@ -239,6 +262,37 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
             await _db.SaveChangesAsync();
 
             return true;
+        }
+
+        public const string MensagemMateriaInativa =
+            "Esta matéria está inativa. Escolha uma matéria ativa da turma ou reative a matéria.";
+
+        // RF45 com a regra única de aluno da aula: mudar o dia da aula não pode deixar fora
+        // quem já tem registro nela (o registro ficaria órfão). Mesmo dia, nada a conferir.
+        private async Task RecusarNovaDataQueDeixaRegistroForaAsync(Aula aula, DateTime novaData)
+        {
+            var novoDia = _relogio.DataLocal(novaData);
+            if (novoDia == AlunoDaAula.DiaDa(_relogio, aula)) return;
+
+            var registrados = await _db.Presencas.AsNoTracking()
+                .Where(p => p.AulaId == aula.Id)
+                .Select(p => new
+                {
+                    p.AlunoDepartamento.DataMatricula,
+                    p.AlunoDepartamento.DataSaida,
+                    p.AlunoDepartamento.Ativo,
+                    p.AlunoDepartamento.Pessoa.Nome
+                })
+                .ToListAsync();
+
+            var ficariamFora = registrados
+                .Where(r => !AlunoDaAula.Era(_relogio, r.DataMatricula, r.DataSaida, r.Ativo, novoDia))
+                .Select(r => r.Nome)
+                .OrderBy(n => n)
+                .ToList();
+
+            if (ficariamFora.Count > 0)
+                throw new InvalidOperationException(AlunoDaAula.MensagemNovaDataDeixaForaRegistro(ficariamFora));
         }
 
         // RNF 31.3: Em aberto com data anterior a hoje, ambos no dia civil da igreja

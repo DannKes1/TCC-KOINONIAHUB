@@ -1,6 +1,8 @@
 ﻿using KoinoniaHub.API.Aplicacao.DTOs.Requisicoes;
 using KoinoniaHub.API.Aplicacao.DTOs.Respostas;
+using KoinoniaHub.API.Aplicacao.Regras;
 using KoinoniaHub.API.Aplicacao.Servicos.Interfaces;
+using KoinoniaHub.API.Aplicacao.Tempo;
 using KoinoniaHub.API.Dominio.Entidades;
 using KoinoniaHub.API.Dominio.Interfaces.Repositorios;
 using KoinoniaHub.API.Infraestrutura.Dados;
@@ -13,12 +15,14 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
         private readonly IPresencaRepositorio _presencaRepositorio;
         private readonly IAulaRepositorio _aulaRepositorio;
         private readonly KoinoniaHubDbContext _db;
+        private readonly RelogioIgreja _relogio;
 
-        public ChamadaServico(IPresencaRepositorio presencaRepositorio, IAulaRepositorio aulaRepositorio, KoinoniaHubDbContext db)
+        public ChamadaServico(IPresencaRepositorio presencaRepositorio, IAulaRepositorio aulaRepositorio, KoinoniaHubDbContext db, RelogioIgreja relogio)
         {
             _presencaRepositorio = presencaRepositorio;
             _aulaRepositorio = aulaRepositorio;
             _db = db;
+            _relogio = relogio;
         }
 
 
@@ -31,12 +35,14 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
             var departamentoId = aula.Materia.DepartamentoId;
 
-            //  Matrículas ativas da classe
+            // Alunos da aula (regra única, AlunoDaAula): matriculados na turma no dia da aula,
+            // inclusive quem saiu depois dele, numa aula antiga reaberta, e quem já tem registro
+            // nela (registro gravado antes da regra).
             var matriculas = await _db.AlunosDepartamentos
                 .AsNoTracking()
                 .Include(m => m.Pessoa)
+                .Where(AlunoDaAula.DaAula(_relogio, aula))
                 .Where(m =>
-                    m.Ativo &&
                     m.DepartamentoId == departamentoId &&
                     m.Departamento.IgrejaId == igrejaId &&
                     m.Pessoa.IgrejaId == igrejaId)
@@ -78,14 +84,6 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
             var departamentoId = aula.Materia.DepartamentoId;
 
-
-            if (dto.QuantidadeVisitantes.HasValue)
-            {
-                aula.QuantidadeVisitantes = Math.Max(0, dto.QuantidadeVisitantes.Value);
-                await _db.SaveChangesAsync();
-            }
-
-
             var idsMatriculas = dto.Itens.Select(i => i.AlunoDepartamentoId).Distinct().ToList();
 
             var matriculas = await _db.AlunosDepartamentos
@@ -100,6 +98,32 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
             if (matriculas.Count != idsMatriculas.Count)
                 throw new InvalidOperationException("Uma ou mais matrículas são inválidas para esta aula/classe.");
+
+            // RF32 / RNF 32.6: só aluno da aula recebe registro (regra única, AlunoDaAula): quem
+            // estava matriculado no dia ou já tem registro nela. Tudo é validado antes de gravar:
+            // com um item recusado, nem as presenças nem os visitantes mudam.
+            var diaDaAula = AlunoDaAula.DiaDa(_relogio, aula);
+            var comRegistro = (await _db.Presencas.AsNoTracking()
+                    .Where(p => p.AulaId == aulaId && idsMatriculas.Contains(p.AlunoDepartamentoId))
+                    .Select(p => p.AlunoDepartamentoId)
+                    .ToListAsync())
+                .ToHashSet();
+            var foraDaAula = matriculas
+                .Where(m =>
+                    !comRegistro.Contains(m.Id) &&
+                    !AlunoDaAula.Era(_relogio, m.DataMatricula, m.DataSaida, m.Ativo, diaDaAula))
+                .Select(m => m.Pessoa.Nome)
+                .OrderBy(n => n)
+                .ToList();
+
+            if (foraDaAula.Count > 0)
+                throw new InvalidOperationException(AlunoDaAula.MensagemForaDaChamada(foraDaAula));
+
+            if (dto.QuantidadeVisitantes.HasValue)
+            {
+                aula.QuantidadeVisitantes = Math.Max(0, dto.QuantidadeVisitantes.Value);
+                await _db.SaveChangesAsync();
+            }
 
 
             var respostas = new List<PresencaRespostaDto>();

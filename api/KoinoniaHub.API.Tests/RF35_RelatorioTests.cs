@@ -73,8 +73,10 @@ namespace KoinoniaHub.API.Tests
 
         // CSU15 (Entrega C da aderência): o percentual de cada aula é calculado sobre os
         // registros efetivos daquela aula. Uma matrícula criada depois da consolidação entra
-        // no total de alunos e em "não registrado", mas não rebaixa o percentual da aula nem
-        // move o gráfico de evolução (que lê o mesmo campo).
+        // no total de alunos da turma, mas não rebaixa o percentual da aula nem move o
+        // gráfico de evolução (que lê o mesmo campo). Pela regra única de aluno da aula, ela
+        // não é aluno dessas aulas: não entra no total de alunos de cada aula nem em "não
+        // registrado", e o aluno novo fica com zero aulas no período.
         [Fact]
         public async Task FrequenciaTurma_MatriculaCriadaDepoisDaAulaConsolidada_NaoAlteraPercentualDaAula()
         {
@@ -107,17 +109,18 @@ namespace KoinoniaHub.API.Tests
 
             foreach (var aula in raiz.GetProperty("aulas").EnumerateArray())
             {
-                Assert.Equal(3, aula.GetProperty("totalAlunos").GetInt32());
+                Assert.Equal(2, aula.GetProperty("totalAlunos").GetInt32());
                 Assert.Equal(1, aula.GetProperty("presentes").GetInt32());
                 Assert.Equal(1, aula.GetProperty("ausentesMarcados").GetInt32());
-                Assert.Equal(1, aula.GetProperty("naoRegistrado").GetInt32());
+                Assert.Equal(0, aula.GetProperty("naoRegistrado").GetInt32());
                 Assert.Equal(50m, aula.GetProperty("percentualPresenca").GetDecimal());
             }
 
             var alunoNovo = raiz.GetProperty("alunos").EnumerateArray().Single(a => a.GetProperty("pessoaId").GetInt32() == pessoaNovaId);
+            Assert.Equal(0, alunoNovo.GetProperty("totalAulas").GetInt32());
             Assert.Equal(0, alunoNovo.GetProperty("presentes").GetInt32());
             Assert.Equal(0, alunoNovo.GetProperty("ausentesMarcados").GetInt32());
-            Assert.Equal(2, alunoNovo.GetProperty("naoRegistrado").GetInt32());
+            Assert.Equal(0, alunoNovo.GetProperty("naoRegistrado").GetInt32());
             Assert.Equal(0m, alunoNovo.GetProperty("percentualPresenca").GetDecimal());
         }
 

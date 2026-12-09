@@ -28,6 +28,9 @@ namespace KoinoniaHub.API.Tests.Infraestrutura
         public string EmailProfessor { get; init; } = string.Empty;
         public string EmailProfessorSemAtribuicao { get; init; } = string.Empty;
 
+        public static readonly DateTime EntradaDosAlunos = new(2020, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        public static readonly DateTime SaidaDoAlunoInativo = new(2020, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+
         public static async Task<CenarioAula> CriarAsync(KoinoniaHubWebApplicationFactory fabrica, string sufixo)
         {
             using var escopo = fabrica.Services.CreateScope();
@@ -64,14 +67,18 @@ namespace KoinoniaHub.API.Tests.Infraestrutura
             // (as aulas são criadas por teste), então o EF não a alcançaria pelo grafo.
             db.Add(materia);
 
-            var matriculaA = new AlunoDepartamento { Pessoa = alunoA, Departamento = turma };
-            var matriculaB = new AlunoDepartamento { Pessoa = alunoB, Departamento = turma };
+            // Regra única de aluno da aula (AlunoDaAula): A e B entraram antes de qualquer aula
+            // que os testes criam, e o aluno inativo saiu antes delas. Datas fixas, para valer
+            // também nos testes de relógio fixo (FabricaComRelogioFixo).
+            var matriculaA = new AlunoDepartamento { Pessoa = alunoA, Departamento = turma, DataMatricula = EntradaDosAlunos };
+            var matriculaB = new AlunoDepartamento { Pessoa = alunoB, Departamento = turma, DataMatricula = EntradaDosAlunos };
             var matriculaInativa = new AlunoDepartamento
             {
                 Pessoa = alunoInativo,
                 Departamento = turma,
+                DataMatricula = EntradaDosAlunos,
                 Ativo = false,
-                DataSaida = DateTime.UtcNow.AddDays(-30)
+                DataSaida = SaidaDoAlunoInativo
             };
             db.AddRange(matriculaA, matriculaB, matriculaInativa);
 
