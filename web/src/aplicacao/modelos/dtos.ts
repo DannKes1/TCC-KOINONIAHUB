@@ -243,8 +243,8 @@ export type AulaVM = {
   criadoEm: string;
 };
 
-// Aluno com matrícula ativa e sem registro de presença/ausência na aula, devolvido
-// no 400 da consolidação (RNFs 32.6/33.3).
+// Aluno da aula (matriculado na turma na data dela) sem registro de presença/ausência,
+// devolvido no 400 da consolidação (RNFs 32.6/33.3).
 export type AlunoSemRegistroVM = {
   alunoDepartamentoId: number;
   nomeAluno: string;

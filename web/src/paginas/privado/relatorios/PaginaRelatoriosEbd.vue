@@ -39,6 +39,7 @@ import {
 
 import type { DepartamentoVM } from "../../../aplicacao/modelos/dtos";
 import { textoRegraAcompanhamento } from "../../../aplicacao/dominio/acompanhamento";
+import { comTextoSaida, textoSaida } from "../../../aplicacao/dominio/saidaMatricula";
 
 type FrequenciaVM = Awaited<ReturnType<typeof obterFrequenciaTurma>>;
 type AcompanhamentoVM = Awaited<ReturnType<typeof obterPainelAcompanhamento>>;
@@ -263,11 +264,16 @@ const opcoesGraficoSituacao: any = {
 };
 
 const itensRankingOrdenados = computed(() =>
-  [...(ranking.value?.itens ?? [])].sort(
-    (a: any, b: any) =>
-      Number(b.faltasTotais ?? 0) - Number(a.faltasTotais ?? 0),
+  comTextoSaida(
+    [...(ranking.value?.itens ?? [])].sort(
+      (a: any, b: any) =>
+        Number(b.faltasTotais ?? 0) - Number(a.faltasTotais ?? 0),
+    ),
   ),
 );
+
+// RF35 / RF37: as linhas da frequência levam o texto da saída para o CSV.
+const alunosFrequencia = computed(() => comTextoSaida(frequencia.value?.alunos ?? []));
 
 const dadosGraficoRanking = computed(() => ({
   labels: itensRankingOrdenados.value.map((i: any) => i.nomeAluno),
@@ -620,15 +626,28 @@ onMounted(async () => {
                 </div>
                 <DataTable
                   ref="tabelaAlunosRef"
-                  :value="frequencia.alunos"
+                  :value="alunosFrequencia"
                   paginator
                   :rows="10"
                   rowHover
-                  dataKey="pessoaId"
+                  dataKey="matriculaId"
                   responsiveLayout="scroll"
                   :exportFilename="nomeArquivo('frequencia-alunos')"
                 >
-                  <Column field="nomeAluno" header="Aluno" sortable />
+                  <Column field="nomeAluno" header="Aluno" sortable>
+                    <template #body="{ data }">
+                      <span>{{ data.nomeAluno }}</span>
+                      <Tag
+                        v-if="textoSaida(data)"
+                        class="tag-saida"
+                        severity="secondary"
+                        :value="textoSaida(data) ?? ''"
+                        data-testid="frequencia-aluno-saida"
+                      />
+                    </template>
+                  </Column>
+                  <!-- Só no CSV: a etiqueta "Saiu em" da coluna Aluno não é exportada. -->
+                  <Column field="saida" header="Saída" hidden />
                   <Column
                     field="presentes"
                     header="Presenças"
@@ -1097,7 +1116,20 @@ onMounted(async () => {
                         {{ index + 1 }}
                       </template>
                     </Column>
-                    <Column field="nomeAluno" header="Aluno" sortable />
+                    <Column field="nomeAluno" header="Aluno" sortable>
+                      <template #body="{ data }">
+                        <span>{{ data.nomeAluno }}</span>
+                        <Tag
+                          v-if="textoSaida(data)"
+                          class="tag-saida"
+                          severity="secondary"
+                          :value="textoSaida(data) ?? ''"
+                          data-testid="ranking-aluno-saida"
+                        />
+                      </template>
+                    </Column>
+                    <!-- Só no CSV: a etiqueta "Saiu em" da coluna Aluno não é exportada. -->
+                    <Column field="saida" header="Saída" hidden />
                     <Column
                       field="faltasTotais"
                       header="Faltas"
@@ -1272,6 +1304,13 @@ onMounted(async () => {
 
 .apenas-impressao {
   display: none;
+}
+
+/* RF35 / RF37: quem saiu da turma aparece com a data de saída ao lado do nome. */
+.tag-saida {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 </style>
 

@@ -3,11 +3,16 @@ import { createPinia, setActivePinia } from "pinia";
 import PrimeVue from "primevue/config";
 import Tooltip from "primevue/tooltip";
 import InputNumber from "primevue/inputnumber";
+import DataTable from "primevue/datatable";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import PaginaRelatoriosEbd from "./PaginaRelatoriosEbd.vue";
 import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
-import { obterPainelAcompanhamento } from "../../../aplicacao/servicos/relatoriosServico";
+import {
+  obterFrequenciaTurma,
+  obterPainelAcompanhamento,
+  obterRankingFaltas,
+} from "../../../aplicacao/servicos/relatoriosServico";
 
 // RF36: os limiares de atenção e crítico e as faltas consecutivas do crítico são
 // ajustáveis na tela do Acompanhamento e chegam à API como parâmetros; os padrões
@@ -272,5 +277,97 @@ describe("PaginaRelatoriosEbd — limiares do Acompanhamento (RF36)", () => {
       "Frequência da turma, acompanhamento e ranking de faltas",
     );
     professor.unmount();
+  });
+});
+
+// RF35 / RF37: quem saiu da turma no período ou depois continua na frequência da turma e no
+// ranking de faltas, com a data de saída ao lado do nome; quem tem matrícula ativa, sem ela.
+// O CSV leva a mesma indicação numa coluna "Saída" que só existe na exportação.
+function tabelaExportada(wrapper: ReturnType<typeof mount>, arquivo: string) {
+  const tabela = wrapper
+    .findAllComponents(DataTable)
+    .find((t) => String(t.props("exportFilename") ?? "").includes(arquivo));
+  expect(tabela, `tabela ${arquivo}`).toBeDefined();
+  return tabela!;
+}
+
+function csvDaTabela(wrapper: ReturnType<typeof mount>, arquivo: string): string {
+  return (tabelaExportada(wrapper, arquivo).vm as unknown as { generateCSV: () => string }).generateCSV();
+}
+
+function cabecalhosVisiveis(wrapper: ReturnType<typeof mount>, arquivo: string): string[] {
+  return tabelaExportada(wrapper, arquivo).findAll("thead th").map((th) => th.text().trim());
+}
+describe("PaginaRelatoriosEbd — quem saiu da turma (RF35, RF37)", () => {
+  const saida = new Date(2026, 8, 9, 15, 0).toISOString();
+  const alunos = [
+    { matriculaId: 1, pessoaId: 10, nomeAluno: "Ana", matriculaAtiva: true, dataSaida: null,
+      totalAulas: 2, presentes: 2, ausentesMarcados: 0, naoRegistrado: 0, faltasTotais: 0, percentualPresenca: 100 },
+    { matriculaId: 2, pessoaId: 11, nomeAluno: "Bruno", matriculaAtiva: false, dataSaida: saida,
+      totalAulas: 1, presentes: 0, ausentesMarcados: 1, naoRegistrado: 0, faltasTotais: 1, percentualPresenca: 0 },
+  ];
+
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("frequência da turma: a tag de saída aparece só para quem saiu", async () => {
+    vi.mocked(obterFrequenciaTurma).mockResolvedValue({
+      departamentoId: 7, nomeDepartamento: "Jovens", dataInicio: "", dataFim: "",
+      totalAulas: 2, totalAlunos: 2, totalPresentes: 2, totalAusentesMarcados: 1,
+      totalNaoRegistrado: 0, percentualPresencaGeral: 66.67, alunos, aulas: [],
+      aulasPendentes: [],
+    } as any);
+
+    const wrapper = await montar();
+
+    const tags = wrapper.findAll('[data-testid="frequencia-aluno-saida"]');
+    expect(tags).toHaveLength(1);
+    expect(tags[0]!.text()).toBe("Saiu em 09/09/2026");
+    expect(tags[0]!.element.closest("tr")!.textContent).toContain("Bruno");
+
+    // CSV: coluna "Saída" logo depois de "Aluno", só na exportação (não aparece na tabela).
+    const csv = csvDaTabela(wrapper, "frequencia-alunos");
+    expect(csv).toContain('"Aluno","Saída"');
+    expect(csv).toContain('"Ana",""');
+    expect(csv).toContain('"Bruno","Saiu em 09/09/2026"');
+    expect(cabecalhosVisiveis(wrapper, "frequencia-alunos")).not.toContain("Saída");
+    wrapper.unmount();
+  });
+
+  it("ranking de faltas: quem saiu aparece com a data de saída", async () => {
+    vi.mocked(obterRankingFaltas).mockResolvedValue({
+      departamentoId: 7, nomeDepartamento: "Jovens", dataInicio: "", dataFim: "",
+      itens: [alunos[1]], aulasPendentes: [],
+    } as any);
+
+    const wrapper = await montar();
+    await wrapper.get('[role="tab"]:nth-of-type(3)').trigger("click");
+    await flushPromises();
+
+    const tag = wrapper.get('[data-testid="ranking-aluno-saida"]');
+    expect(tag.text()).toBe("Saiu em 09/09/2026");
+    expect(tag.element.closest("tr")!.textContent).toContain("Bruno");
+
+    const csv = csvDaTabela(wrapper, "ranking-faltas");
+    expect(csv).toContain('"Aluno","Saída"');
+    expect(csv).toContain('"Bruno","Saiu em 09/09/2026"');
+    expect(cabecalhosVisiveis(wrapper, "ranking-faltas")).not.toContain("Saída");
+    wrapper.unmount();
   });
 });
