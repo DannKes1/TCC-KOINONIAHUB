@@ -72,8 +72,14 @@ const aulasPorTurma: Record<number, AulaVM[]> = {
   8: [aula(31, 8, "EmAberto")],
 };
 
-function turma(departamentoId: number, nome: string, vinculo: string, ativo = true): MinhaTurmaVM {
-  return { departamentoId, nome, tipo: "EBD", ativo, vinculo, responsavel: null };
+function turma(
+  departamentoId: number,
+  nome: string,
+  vinculo: string,
+  ativo = true,
+  matriculado = vinculo === "Aluno",
+): MinhaTurmaVM {
+  return { departamentoId, nome, tipo: "EBD", ativo, vinculo, matriculado, responsavel: null };
 }
 
 async function montar(perfil: string, turmasDaConta: MinhaTurmaVM[] | Error) {
@@ -161,6 +167,24 @@ describe("PaginaPainel — blocos da própria conta (ajustes C2 e C2b)", () => {
     await bloco.get('[data-testid="painel-minha-frequencia"]').trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/departamentos/7/minha-frequencia");
+    wrapper.unmount();
+  });
+
+  it("Professor que também é aluno(a) da própria turma vê a turma em Turmas em que sou aluno(a) (RF6)", async () => {
+    compacta.value = false;
+    const { wrapper, router } = await montar("Professor", [
+      turma(8, "Adultos", "Professor", true, true),
+      turma(10, "Casais", "Professor"),
+    ]);
+
+    const bloco = wrapper.get('[data-testid="painel-turmas-como-aluno"]');
+    const linhas = bloco.findAll("tbody tr");
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]!.text()).toContain("Adultos");
+
+    await bloco.get('[data-testid="painel-minha-frequencia"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/departamentos/8/minha-frequencia");
     wrapper.unmount();
   });
 

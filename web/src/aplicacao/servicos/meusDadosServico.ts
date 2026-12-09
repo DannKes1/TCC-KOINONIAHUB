@@ -64,6 +64,9 @@ export type MinhaTurmaVM = {
   tipo: string;
   ativo: boolean;
   vinculo: string;
+  // RF5 / RF6: matrícula ativa na turma, também quando "vinculo" traz a função da
+  // atribuição (aluno e professor ou auxiliar da mesma turma).
+  matriculado: boolean;
   responsavel: string | null;
 };
 
@@ -76,6 +79,7 @@ export async function listarMinhasTurmas(): Promise<MinhaTurmaVM[]> {
     tipo: String(bruto?.Tipo ?? bruto?.tipo ?? ""),
     ativo: Boolean(bruto?.Ativo ?? bruto?.ativo ?? false),
     vinculo: String(bruto?.Vinculo ?? bruto?.vinculo ?? ""),
+    matriculado: Boolean(bruto?.Matriculado ?? bruto?.matriculado ?? false),
     responsavel: bruto?.Responsavel ?? bruto?.responsavel ?? null,
   }));
 }

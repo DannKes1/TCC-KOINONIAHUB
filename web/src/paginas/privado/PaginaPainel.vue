@@ -17,6 +17,7 @@ import Tag from "primevue/tag";
 import TagSituacaoAula from "../../components/ui/TagSituacaoAula.vue";
 import CartaoItem from "../../components/ui/CartaoItem.vue";
 import TurmasComoAluno from "../../components/painel/TurmasComoAluno.vue";
+import { ehVinculoAluno, temMatricula } from "../../aplicacao/dominio/vinculoTurma";
 import { usarTelaCompacta } from "../../aplicacao/composables/usarTelaCompacta";
 import { usarMostrarMais } from "../../aplicacao/composables/usarMostrarMais";
 
@@ -106,11 +107,8 @@ function abrirTurma(turma: { departamentoId: number }) {
 }
 
 // Painel do usuário comum (RF3): a única ação sobre uma turma é a própria
-// frequência, e só existe para o vínculo Aluno (RF6). Atribuição em conta de
+// frequência, e só existe para quem tem matrícula ativa (RF6). Atribuição em conta de
 // perfil Usuário não opera a turma (RNF 21.4) — o cartão fica sem ação.
-function ehVinculoAluno(turma: MinhaTurmaVM) {
-  return (turma.vinculo || "").toLowerCase() === "aluno";
-}
 
 function abrirMinhaFrequencia(turma: MinhaTurmaVM) {
   void router.push(`/departamentos/${turma.departamentoId}/minha-frequencia`);
@@ -179,9 +177,9 @@ const aulasAbertasDoProfessor = computed(() =>
 // Ajuste C2: turmas ativas em que a própria conta é aluno(a), no fim dos Painéis
 // administrativo e do Professor. O Painel continua o do perfil (RF3); o bloco só leva à
 // própria frequência (RF6). Matrícula em turma inativa não entra: com só ela, o bloco
-// não aparece.
+// não aparece. Entra também a turma em que a conta é aluno(a) e tem atribuição.
 const turmasComoAluno = computed(() =>
-  minhasTurmas.value.filter((t) => ehVinculoAluno(t) && t.ativo),
+  minhasTurmas.value.filter((t) => temMatricula(t) && t.ativo),
 );
 
 // Ajuste C2b: no Painel administrativo, as aulas Em aberto das turmas em que a conta tem
@@ -774,7 +772,7 @@ onMounted(carregarPainel);
                 <template #meta>{{ t.tipo || "EBD" }}</template>
                 <template #acoes>
                   <Button
-                    v-if="ehVinculoAluno(t)"
+                    v-if="temMatricula(t)"
                     label="Minha frequência"
                     icon="pi pi-chart-line"
                     class="acao-principal"
@@ -820,7 +818,7 @@ onMounted(carregarPainel);
               <Column header="Ação" style="width: 170px">
                 <template #body="{ data }">
                   <Button
-                    v-if="ehVinculoAluno(data)"
+                    v-if="temMatricula(data)"
                     label="Minha frequência"
                     icon="pi pi-chart-line"
                     size="small"

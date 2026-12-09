@@ -13,12 +13,17 @@ import {
   listarMinhasTurmas,
   type MinhaTurmaVM,
 } from "../../aplicacao/servicos/meusDadosServico";
+import {
+  ehVinculoAluno,
+  tambemAluno,
+  temMatricula,
+} from "../../aplicacao/dominio/vinculoTurma";
 
 // RF5 / CSU06. Etapa 6.4: no celular, cada turma é um cartão com a ação principal
 // nomeada — "Abrir turma" (Página da Turma, RF20) para quem tem atribuição e
 // "Minha frequência" para o aluno; no desktop, a tabela de sempre. "Minha
-// frequência" só existe para o vínculo Aluno (RF6: frequência de quem está
-// matriculado) — para professor/auxiliar a API responde que não há matrícula.
+// frequência" só existe para quem tem matrícula ativa (RF6). Quem é aluno(a) e
+// professor(a) ou auxiliar da mesma turma vê as duas etiquetas e as duas ações.
 const router = useRouter();
 const compacta = usarTelaCompacta();
 const turmas = ref<MinhaTurmaVM[]>([]);
@@ -59,10 +64,6 @@ function severityVinculo(vinculo: string) {
   if (v === "professor") return "success";
   if (v === "auxiliar") return "info";
   return "secondary";
-}
-
-function ehAluno(t: MinhaTurmaVM) {
-  return (t.vinculo || "").toLowerCase() === "aluno";
 }
 
 async function carregar() {
@@ -129,6 +130,12 @@ onMounted(carregar);
       >
         <template #chips>
           <Tag :value="t.vinculo" :severity="severityVinculo(t.vinculo)" />
+          <Tag
+            v-if="tambemAluno(t)"
+            value="Aluno"
+            severity="secondary"
+            data-testid="minhas-turmas-tambem-aluno"
+          />
           <Tag v-if="!t.ativo" value="Inativa" severity="danger" />
         </template>
         <template #meta>
@@ -137,7 +144,7 @@ onMounted(carregar);
         </template>
         <template #acoes>
           <Button
-            v-if="!ehAluno(t)"
+            v-if="!ehVinculoAluno(t)"
             label="Abrir turma"
             icon="pi pi-arrow-right"
             class="acao-principal"
@@ -145,10 +152,12 @@ onMounted(carregar);
             @click="abrirTurma(t)"
           />
           <Button
-            v-if="ehAluno(t)"
+            v-if="temMatricula(t)"
             label="Minha frequência"
             icon="pi pi-chart-line"
-            class="acao-principal"
+            :class="ehVinculoAluno(t) ? 'acao-principal' : undefined"
+            :severity="ehVinculoAluno(t) ? undefined : 'secondary'"
+            :outlined="!ehVinculoAluno(t)"
             data-testid="minhas-turmas-frequencia"
             @click="verFrequencia(t)"
           />
@@ -164,12 +173,20 @@ onMounted(carregar);
     <DataTable v-else :value="turmasFiltradas" :loading="carregando" stripedRows>
       <Column field="nome" header="Turma" />
       <Column field="tipo" header="Tipo" style="width: 110px" />
-      <Column header="Vínculo" style="width: 140px">
+      <Column header="Vínculo" style="width: 170px">
         <template #body="{ data }">
-          <Tag
-            :value="data.vinculo"
-            :severity="severityVinculo(data.vinculo)"
-          />
+          <div style="display: flex; gap: 0.3rem; flex-wrap: wrap">
+            <Tag
+              :value="data.vinculo"
+              :severity="severityVinculo(data.vinculo)"
+            />
+            <Tag
+              v-if="tambemAluno(data)"
+              value="Aluno"
+              severity="secondary"
+              data-testid="minhas-turmas-tambem-aluno"
+            />
+          </div>
         </template>
       </Column>
       <Column header="Responsável">
@@ -186,7 +203,7 @@ onMounted(carregar);
         <template #body="{ data }">
           <div style="display: flex; gap: 0.4rem; flex-wrap: wrap">
             <Button
-              v-if="ehAluno(data)"
+              v-if="temMatricula(data)"
               label="Minha Frequência"
               size="small"
               severity="secondary"
@@ -195,7 +212,7 @@ onMounted(carregar);
               @click="verFrequencia(data)"
             />
             <Button
-              v-if="!ehAluno(data)"
+              v-if="!ehVinculoAluno(data)"
               label="Abrir turma"
               size="small"
               data-testid="minhas-turmas-abrir"

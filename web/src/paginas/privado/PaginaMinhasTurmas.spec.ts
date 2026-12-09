@@ -19,7 +19,7 @@ vi.mock("../../aplicacao/servicos/meusDadosServico", () => ({
 }));
 
 function turma(departamentoId: number, nome: string, ativo: boolean): MinhaTurmaVM {
-  return { departamentoId, nome, tipo: "EBD", ativo, vinculo: "Aluno", responsavel: null };
+  return { departamentoId, nome, tipo: "EBD", ativo, vinculo: "Aluno", matriculado: true, responsavel: null };
 }
 
 const ATIVA = turma(7, "Jovens", true);
@@ -148,4 +148,40 @@ describe("PaginaMinhasTurmas — filtro de situação (ajuste C3)", () => {
     expect(wrapper.get("#minhas-turmas-filtro-rotulo").attributes("style")).toBeUndefined();
     wrapper.unmount();
   });
+});
+
+// RF5 / RF6: a pessoa que é aluno(a) e professor(a) da mesma turma vê as duas etiquetas e as
+// duas ações (Abrir turma e Minha frequência), no celular e no desktop.
+describe("PaginaMinhasTurmas — aluno e professor da mesma turma", () => {
+  const PROFESSOR_E_ALUNO: MinhaTurmaVM = {
+    departamentoId: 8, nome: "Adultos", tipo: "EBD", ativo: true,
+    vinculo: "Professor", matriculado: true, responsavel: "Professor",
+  };
+  const SO_PROFESSOR: MinhaTurmaVM = { ...PROFESSOR_E_ALUNO, departamentoId: 10, nome: "Casais", matriculado: false };
+
+  for (const tela of [true, false]) {
+    it(`${tela ? "celular" : "desktop"}: duas etiquetas e as duas ações só para quem é também aluno(a)`, async () => {
+      compacta.value = tela;
+      const wrapper = await montar([PROFESSOR_E_ALUNO, SO_PROFESSOR]);
+      const linhas = tela
+        ? wrapper.findAll('[data-testid="minhas-turmas-cartao"]')
+        : wrapper.findAll("tbody tr");
+      const adultos = linhas.find((l) => l.text().includes("Adultos"))!;
+      const casais = linhas.find((l) => l.text().includes("Casais"))!;
+
+      expect(adultos.text()).toContain("Professor");
+      expect(adultos.find('[data-testid="minhas-turmas-tambem-aluno"]').text()).toBe("Aluno");
+      expect(adultos.find('[data-testid="minhas-turmas-abrir"]').exists()).toBe(true);
+      expect(adultos.find('[data-testid="minhas-turmas-frequencia"]').exists()).toBe(true);
+
+      expect(casais.find('[data-testid="minhas-turmas-tambem-aluno"]').exists()).toBe(false);
+      expect(casais.find('[data-testid="minhas-turmas-frequencia"]').exists()).toBe(false);
+      expect(casais.find('[data-testid="minhas-turmas-abrir"]').exists()).toBe(true);
+
+      await adultos.get('[data-testid="minhas-turmas-frequencia"]').trigger("click");
+      await flushPromises();
+      expect(wrapper.vm.$router.currentRoute.value.path).toBe("/departamentos/8/minha-frequencia");
+      wrapper.unmount();
+    });
+  }
 });
