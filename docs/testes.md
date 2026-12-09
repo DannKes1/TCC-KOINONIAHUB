@@ -3124,3 +3124,158 @@ consultas com 403.
   Professor, com `perfilConta: null`)
 - `RF38-resumo-turma-inativada.png` (T14: Resumo do dia de 06/09/2026 com a turma inativada e os
   totais)
+
+## Ajustes antes da banca, segundo grupo de dezembro: aluno da aula pela data da matrícula, relatórios com quem saiu, professor que também é aluno e matéria inativa (08/12/2026)
+
+**Escopo.** Ajustes pedidos pelo autor, sem migração de banco e sem mudar o texto do Termo de Uso
+e Sigilo:
+
+- **(1) Regra única de "aluno da aula" (RF32, RF33, RF45).** É aluno da aula quem estava
+  matriculado na turma na data da aula: matrícula registrada até esse dia e sem saída anterior a
+  ele. A saída no próprio dia da aula ainda conta. O dia é o do calendário da igreja. A regra vale
+  na lista da chamada, no salvar, na consolidação e na edição da data da aula. Antes, as três
+  primeiras usavam a matrícula ativa no momento da consulta: quem entrava depois da aula aparecia
+  nela e tinha o registro exigido, e quem saía sumia das aulas anteriores, inclusive de uma aula
+  antiga reaberta.
+  - Quem já tem registro na aula também conta como aluno dela, mesmo fora da regra de datas
+    (registro gravado antes desta mudança, numa aula com data anterior à matrícula): aparece na
+    chamada, pode ser corrigido e entra na consolidação. Sem isso, a aula reaberta ficaria presa
+    em Em aberto.
+  - A edição da data é recusada quando, na nova data, alguém que já tem registro na aula não
+    estaria matriculado.
+  - A consolidação de uma aula sem nenhum aluno da aula e sem visitantes é recusada, com a
+    orientação "Marque a aula como Não realizada ou corrija a data.". A aula só com visitantes
+    continua podendo ser consolidada.
+- **(2) Salvar da chamada.** O salvar confere todos os itens antes de gravar. Com um item de quem
+  não era aluno da aula, responde 400 com o nome da pessoa e "Nada foi gravado."; nem as presenças
+  nem o total de visitantes mudam. Antes, aceitava qualquer matrícula da turma, inclusive
+  encerrada, e gravava os visitantes antes de conferir os itens. Depois dessa recusa, a tela
+  recarrega a lista: quem não é aluno da aula sai dela e as marcações dos demais continuam.
+- **(3) Relatórios com quem saiu (RF35, RF37, RF6).** A frequência da turma e o ranking de faltas
+  incluem quem estava matriculado no período e saiu, com a etiqueta "Saiu em dd/mm/aaaa" na tela e
+  a coluna "Saída" no CSV (a coluna só existe na exportação). Cada aluno conta só as aulas em que
+  era aluno da aula, mais as aulas em que tem registro; presenças, faltas e não registrados fecham
+  com o total, por aluno e por aula. O acompanhamento (RF36) continua só com matrícula ativa. A
+  Minha frequência (RF6) segue a mesma regra: aula anterior à entrada do aluno não conta como
+  "não registrado".
+- **(4) Aluno e professor na mesma turma (RF5, RF6).** Quem tem atribuição e matrícula na mesma
+  turma vê em Minhas Turmas a etiqueta da função e a etiqueta "Aluno", com os botões Abrir turma e
+  Minha frequência, e vê a turma no Painel em "Turmas em que sou aluno(a)". Antes, a atribuição
+  escondia a matrícula.
+- **(5) Matéria inativa (RF24, RF45).** Aula nova com matéria inativa é recusada e o seletor da
+  aula nova lista só as matérias ativas. Na edição, a aula pode manter a matéria que já tem, mesmo
+  inativa, que aparece no seletor com "(inativa)"; a troca só aceita matéria ativa. A aula antiga
+  de uma matéria inativa continua abrindo.
+
+**Mudança de contrato da API.**
+
+- Campos aditivos: `matriculaAtiva` e `dataSaida` em cada aluno de
+  `GET /api/relatorios/ebd/frequencia-turma` e em cada item de
+  `GET /api/relatorios/ebd/ranking-faltas`; `matriculado` em cada turma de
+  `GET /api/meus-dados/minhas-turmas`.
+- Respostas 400 novas, com `{ mensagem }`:
+  - `POST /api/aulas` com matéria inativa;
+  - `PUT /api/aulas/{id}` com troca para matéria inativa ou com data que deixa fora quem tem
+    registro;
+  - `POST /api/aulas/{id}/presencas` com item de quem não era aluno da aula;
+  - `PATCH /api/aulas/{id}/consolidar` de aula sem alunos da aula e sem visitantes.
+- `GET /api/aulas/{id}/chamada` e a lista de alunos sem registro do 400 de consolidação passam a
+  seguir a regra do item (1).
+- Na frequência da turma, o `totalAlunos` de cada aula passa a ser o número de alunos daquela
+  aula, e não o de matrículas ativas hoje.
+
+**Decisão de 30/10/2026 revertida.** Na Entrega C (RF35 / CSU15), os registros de quem saiu
+deixavam de contar e a saída de um aluno alterava as aulas anteriores (teste manual T10 daquele
+bloco). Agora a saída não altera mais as aulas anteriores: os registros de quem saiu continuam
+contando nas aulas em que era aluno. Os prints `RF35-percentual-aula-*.png` da Entrega C ficam
+como registro histórico do comportamento anterior.
+
+**Validação automatizada (08/12/2026):**
+
+- `dotnet build`: 0 avisos, 0 erros.
+- `dotnet test`: **284 aprovados** (257 + 27):
+  - `AlunoDaAulaRegraTests` (7, novo): o filtro da consulta e a regra em memória dão o mesmo
+    resultado nas bordas do dia local (entrada às 23h do dia e à meia-noite do dia seguinte,
+    saída às 21h da véspera e no próprio dia, matrícula inativa sem data de saída);
+  - `RF32_AlunoDaAulaTests` (10, novo): a chamada lista quem estava matriculado no dia da aula; a
+    consolidação exige registro só dos alunos da aula; aula antiga reaberta com aluno que já saiu
+    é listada, corrigida e consolidada de novo; o salvar com quem não era aluno da aula responde
+    400 e não grava nada, nem os visitantes; matrícula encerrada antes da aula é recusada; a nova
+    data que deixaria fora quem tem registro é recusada, e a que não deixa é aceita; aula sem
+    alunos e sem visitantes não consolida, e com visitantes consolida; aula antiga com registro
+    de matrícula posterior à data da aula é reaberta, listada, salva e consolidada; aula só com
+    registros fora da regra de datas e sem visitantes é reaberta e consolidada;
+  - `RF35_RF37_AlunoQueSaiuTests` (5, novo): a frequência inclui quem saiu, com a data e só com
+    as aulas dele; frequência e Minha frequência fecham as somas com registro antigo; aulas
+    anteriores à entrada não viram "não registrado" na Minha frequência; o ranking inclui quem
+    saiu, com a data; o acompanhamento continua só com matrícula ativa;
+  - `RF5_AlunoEProfessorNaMesmaTurmaTests` (2, novo): o Professor matriculado na própria turma
+    recebe `matriculado` verdadeiro; só professor ou só aluno recebem o valor correspondente;
+  - `RF24_MateriaInativaNaAulaTests` (3, novo): aula nova com matéria inativa responde 400 e não
+    grava; aula antiga de matéria inativada abre e é editada com a própria matéria; a troca para
+    outra matéria inativa responde 400 e para uma ativa é aceita;
+  - `RF35_RelatorioTests`: o caso do CSU15 da Entrega C passou a esperar os números da regra
+    nova (o aluno matriculado depois da aula não conta nela); os percentuais não mudaram.
+- `vue-tsc -b`: limpo.
+- `npm run test`: 47 arquivos, **267 casos** (251 + 16):
+  - `saidaMatricula.spec` (4, novo) e `vinculoTurma.spec` (3, novo);
+  - `PaginaRelatoriosEbd.spec` +2: a etiqueta "Saiu em" só para quem saiu, na frequência e no
+    ranking, e a coluna "Saída" no CSV sem aparecer na tabela;
+  - `PaginaChamadaAula.spec` +2: depois do 400 do salvar, a lista é recarregada, quem não é aluno
+    da aula sai e as marcações dos demais continuam; outro erro (500) não recarrega;
+  - `PaginaAulasTurma.spec` +2: o seletor da aula nova lista só matérias ativas; a edição de aula
+    de matéria inativa mostra a matéria marcada e salva com ela;
+  - `PaginaMinhasTurmas.spec` +2 (desktop e celular) e `PaginaPainel.spec` +1: as duas
+    etiquetas, os dois botões e a turma em "Turmas em que sou aluno(a)".
+- `npm run build`: ok.
+- `npm run test:e2e`: **26 aprovados** (12 `chromium` + 14 `mobile`). A aula da reabertura
+  (E2E-06) e a do E2E-M2 passaram a ser do dia, porque os alunos da semente são matriculados no
+  momento da rodada e não seriam alunos de uma aula anterior. O E2E-06 deixou de conferir a
+  etiqueta "pendente", que continua provada no xUnit (`RF35_FusoHorarioTests`) e no Vitest
+  (`TagSituacaoAula.spec`).
+
+Com cada correção retirada, algum caso novo reprova.
+
+**Testes manuais (perfil `https` + `npm run dev`, desktop e 393 × 852), executados pelo autor em
+08/12/2026, turma Adolescentes:**
+
+- **T1 ✔** Aula de 07/12/2026. Sergio Ramos Dias teve a matrícula inativada em 08/12 e Simone
+  Oliveira foi matriculada em 08/12. A chamada listou 13 alunos, com o Sergio e sem a Simone, e a
+  aula foi consolidada com 12 presentes e 1 ausente.
+- **T2 ✔** Segunda aula de 07/12, com chamada salva: a troca da data para 09/12 foi recusada com
+  a mensagem que cita o Sergio ("Na nova data, … não estava matriculado(a) na turma, mas já tem
+  registro nesta aula. Mantenha a data ou escolha outra.").
+- **T3 ✔** Aula de 01/01/2025: chamada vazia, com "Nenhum aluno matriculado nesta turma na data da
+  aula."; consolidação recusada com a mensagem de aula sem alunos; a aula foi marcada como Não
+  realizada.
+- **T4 ✔** Aula Consolidada de 06/09/2026, reaberta: a chamada listou os dois alunos com registro
+  e a aula foi consolidada de novo.
+- **T5 ✔** Relatórios EBD, período de 07/11 a 08/12/2026, Frequência da turma: Sergio com "Saiu em
+  08/12/2026"; Simone na lista, sem aulas.
+- **T6 ✔** CSV da frequência: coluna "Saída" com "Saiu em 08/12/2026" na linha do Sergio.
+- **T7 ✔** Ranking de faltas do mesmo período: Sergio com "Saiu em 08/12/2026".
+- **T8 ✔** Acompanhamento do mesmo período: Sergio fora da lista.
+- **T9 ✔** Paula Regina Lima, Professora da turma, matriculada como aluna: Minhas Turmas mostra
+  as etiquetas Professor e Aluno, com Abrir turma e Minha frequência, no desktop e a 393 × 852; o
+  Painel mostra a turma em "Turmas em que sou aluno(a)".
+- **T10 ✔** Matéria inativada: fora do seletor da Nova aula; na edição da aula antiga dessa
+  matéria, aparece com "(inativa)".
+
+**Observação.** A recarga da lista da chamada depois do salvamento recusado (item 2) não teve
+teste manual: a recusa só acontece se a matrícula mudar entre a abertura da chamada e o
+salvamento. A prova é o caso automatizado do `PaginaChamadaAula.spec`, junto com o 400 do
+`RF32_AlunoDaAulaTests`.
+
+**Prints (`docs/evidencias/`, 10 arquivos):**
+
+- `RF32-chamada-aluno-da-aula.png` (T1: chamada de 07/12 com o Sergio e sem a Simone)
+- `RF45-editar-data-recusada.png` (T2: mensagem da troca de data recusada)
+- `RF33-aula-sem-alunos.png` (T3: aula de 01/01/2025, chamada vazia e consolidação recusada)
+- `RF33-reabrir-aula-registro-antigo.png` (T4: aula de 06/09/2026 reaberta com os dois alunos com
+  registro)
+- `RF35-frequencia-quem-saiu.png` (T5: frequência com "Saiu em 08/12/2026")
+- `RF35-csv-coluna-saida.png` (T6: CSV com a coluna "Saída")
+- `RF37-ranking-quem-saiu.png` (T7: ranking com "Saiu em 08/12/2026")
+- `RF5-professor-e-aluno.png` (T9: Minhas Turmas com Professor e Aluno, desktop)
+- `RF5-professor-e-aluno-393.png` (T9: o mesmo a 393 × 852)
+- `RF24-materia-inativa-seletor.png` (T10: matéria inativa no seletor da edição)
