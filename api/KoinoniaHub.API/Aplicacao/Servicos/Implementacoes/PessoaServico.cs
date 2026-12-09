@@ -355,7 +355,8 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                     Nome = m.Departamento.Nome,
                     Tipo = m.Departamento.Tipo,
                     Ativo = m.Departamento.Ativo,
-                    Vinculo = "Aluno"
+                    Vinculo = "Aluno",
+                    Matriculado = true
                 };
             }
 
@@ -384,7 +385,10 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                     Nome = a.Departamento.Nome,
                     Tipo = a.Departamento.Tipo,
                     Ativo = a.Departamento.Ativo,
-                    Vinculo = a.Funcao
+                    Vinculo = a.Funcao,
+                    // A atribuição prevalece no Vinculo; a matrícula na mesma turma continua
+                    // informada (aluno e professor ou auxiliar da mesma turma).
+                    Matriculado = resultado.TryGetValue(a.DepartamentoId, out var anterior) && anterior.Matriculado
                 };
             }
 
