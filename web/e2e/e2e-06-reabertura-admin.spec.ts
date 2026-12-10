@@ -9,8 +9,8 @@ import { ARQUIVO_ESTADO_ADMIN, lerSemente } from "./apoio/semente";
 // hoje porque só é aluno da aula quem estava matriculado na data dela, e a semente
 // matricula com a data do registro). O Admin reabre pela aba Aulas: a aula volta para
 // Em aberto, os registros continuam lá; ele corrige C e consolida de novo. A etiqueta
-// de pendente de fechamento (aula de data já ocorrida) tem prova nos xUnit
-// RF33_ConsolidarAulaTests e RF35_FusoHorarioTests e na tela em TagSituacaoAula.spec.
+// de pendente de fechamento (aula de data já ocorrida) tem prova no xUnit
+// RF35_FusoHorarioTests.AulaDeOntem_EhPendente e na tela em TagSituacaoAula.spec.
 
 test.use({ storageState: ARQUIVO_ESTADO_ADMIN });
 
