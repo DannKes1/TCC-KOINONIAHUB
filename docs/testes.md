@@ -3279,3 +3279,113 @@ salvamento. A prova é o caso automatizado do `PaginaChamadaAula.spec`, junto co
 - `RF5-professor-e-aluno.png` (T9: Minhas Turmas com Professor e Aluno, desktop)
 - `RF5-professor-e-aluno-393.png` (T9: o mesmo a 393 × 852)
 - `RF24-materia-inativa-seletor.png` (T10: matéria inativa no seletor da edição)
+
+## Ajustes antes da banca, terceiro grupo de dezembro: aula Consolidada só com quem tem registro, relatórios com os mesmos números, rematrícula no mesmo dia e consolidação com a lista desatualizada (09/12/2026)
+
+**Escopo.** Ajustes pedidos pelo autor, sem migração de banco, sem mudar o texto do Termo de Uso e
+Sigilo e sem o campo de data de entrada da matrícula (decisão em aberto):
+
+- **(1) Aula Consolidada (RF33, RNF 33.3).** Numa aula Consolidada, é aluno da aula só quem tem
+  registro nela. A matrícula feita no mesmo dia, depois da consolidação, não entra na aula, nem na
+  chamada em modo leitura, nem nos relatórios. Antes, a regra comparava só o dia, e essa matrícula
+  passava a contar como "não registrado" na aula já consolidada. Reaberta, a aula volta a Em
+  aberto e segue a regra da data: quem foi matriculado no dia passa a constar e a nova
+  consolidação exige o registro dele.
+- **(2) Frequência da turma (RF35).** Entra também quem tem registro em alguma aula do período,
+  mesmo com matrícula posterior ao fim do período. A Frequência, a Minha frequência (RF6) e o
+  Resumo do dia (RF38) contam os registros da mesma forma, um por pessoa em cada aula, e dão os
+  mesmos números para o mesmo dia.
+- **(3) Rematrícula no mesmo dia da saída (RF32).** A pessoa aparece uma vez só na chamada: pela
+  matrícula que já tem registro na aula ou, sem registro em nenhuma, pela mais recente. Salvar a
+  chamada com a outra matrícula (lista desatualizada) é recusado com "… está nesta aula por outra
+  matrícula (foi matriculado(a) de novo na turma). Nada foi gravado.". Nos relatórios e no Resumo
+  do dia, a pessoa conta uma vez em cada aula; na Frequência, continua com uma linha por matrícula.
+- **(4) Consolidar com a lista desatualizada (CSU11).** A consolidação recusada recarrega a lista
+  da chamada, como o salvar já fazia: quem foi matriculado depois de a tela abrir aparece destacado,
+  com a mensagem de aluno sem registro. Se a aula já não está Em aberto quando a lista volta (outra
+  pessoa a consolidou), a tela mostra o que está gravado, em modo leitura, sem repor as marcações
+  locais.
+- **(5) Aluno sem aulas no período (RF35).** Na tabela de alunos da Frequência, um traço "—" no
+  lugar de 0%, na tela e no CSV. O ranking de faltas não muda, porque só lista quem tem falta.
+- **(6) Comentários.** A regra de aluno da aula deixou de ter a condição de datas escrita em dois
+  lugares (a forma da aula Em aberto é montada a partir da regra do dia), e o comentário do E2E-06
+  passou a citar a prova correta da etiqueta "pendente" (`RF35_FusoHorarioTests.AulaDeOntem_EhPendente`).
+
+**Consequência registrada.** Como os relatórios contam só aulas Consolidadas e, nelas, é aluno da
+aula quem tem registro, "Não registrado" fica sempre 0 na Frequência da turma (por aluno, por aula
+e no CSV) e na Minha frequência. As colunas continuam na tela e na resposta da API.
+
+**Mudança de contrato da API.** Nenhum campo novo nem rota nova. Mudam valores e uma mensagem:
+
+- `GET /api/aulas/{id}/chamada` de aula Consolidada lista só quem tem registro; em qualquer
+  situação, uma linha por pessoa;
+- `POST /api/aulas/{id}/presencas` responde 400 com a mensagem nova de "outra matrícula";
+- `GET /api/relatorios/ebd/frequencia-turma`, `minha-frequencia` e `resumo-dia` contam um registro
+  por pessoa em cada aula; na frequência, `naoRegistrado` vem 0 e o `totalAlunos` de cada aula é o
+  número de registros dela.
+
+**Validação automatizada (09/12/2026):**
+
+- `dotnet build`: 0 avisos, 0 erros.
+- `dotnet test`: **296 aprovados** (284 + 12):
+  - `RF33_RF35_AulaConsolidadaTests` (2, novo):
+    - a matrícula no mesmo dia, depois da consolidação, fica fora da chamada em modo leitura, da
+      frequência da aula e da Minha frequência; reaberta a aula, ela aparece e a consolidação
+      pede o registro dela;
+    - o registro de matrícula posterior ao período entra na Frequência, com os mesmos números do
+      Resumo do dia e da Minha frequência de cada aluno;
+  - `RF32_RematriculaNoMesmoDiaTests` (3, novo):
+    - sem registro, a chamada lista a pessoa uma vez, pela matrícula mais recente; o salvar com a
+      antiga é recusado sem gravar presenças nem visitantes, e a consolidação não exige a antiga;
+    - com registro na matrícula antiga, a chamada mostra a antiga, marcada, e a aula consolida
+      sem a nova;
+    - com registro nas duas, a chamada, a Frequência, o Resumo do dia e a Minha frequência contam
+      a pessoa uma vez;
+  - `AlunoDaAulaRegraTests` +7: na aula Em aberto, a regra aceita a matrícula pela data ou pelo
+    registro, e na Consolidada só pelo registro (6 casos); um registro por pessoa em cada aula, o
+    da matrícula mais recente;
+  - `RF35_RF37_AlunoQueSaiuTests` e `RF35_RelatorioTests`: um caso de cada passou a esperar 0
+    "não registrado" pela regra do item (1).
+- `vue-tsc -b`: limpo.
+- `npm run test`: 47 arquivos, **270 casos** (267 + 3):
+  - `PaginaChamadaAula.spec` +2: a consolidação recusada recarrega a lista e destaca quem entrou
+    depois de a tela abrir; a aula consolidada por outra pessoa volta como gravada, em modo
+    leitura, com a mensagem;
+  - `PaginaRelatoriosEbd.spec` +1: o aluno sem aulas tem o traço na tela e no CSV, e quem teve
+    aula sem presença continua com 0%.
+- `npm run build`: ok.
+- `npm run test:e2e`: **26 aprovados** (12 `chromium` + 14 `mobile`).
+
+Com cada correção retirada, 7 na API e 4 na tela, algum caso novo reprova.
+
+**Testes manuais (perfil `https` + `npm run dev`, Admin, desktop), executados pelo autor em
+09/12/2026, turma Adolescentes:**
+
+- **T1 ✔** Aula de 09/12 consolidada com 14 presentes. Sergio Ramos Dias foi matriculado de novo
+  depois da consolidação. A chamada em modo leitura continuou com 14, sem ele.
+- **T2 ✔** Frequência de 09/12 a 09/12: a aula com 14 presentes, 0 ausentes e 0 não registrado.
+  Sergio com o traço em % Presença, na tela e no CSV.
+- **T3 ✔** Resumo do dia de 09/12: 14 presentes e 0 ausentes, igual à Frequência.
+- **T4 ✔** Segunda aula, com chamada salva: "Teste Cruzado G2" foi matriculada em outra aba. A
+  consolidação foi recusada e a lista recarregou com ela destacada (15 de 16, "1 aluno sem
+  registro").
+- **T5 ✔** Rematrícula no mesmo dia ("teste pessoa sem email" e Sergio): cada um aparece uma vez
+  na chamada. A terceira aula foi consolidada com 17 registros.
+- **T6 ✔** Frequência: Sergio com uma linha por matrícula (saiu em 08/12, saiu em 09/12 e a
+  ativa, com o traço).
+- **T7 ✔** Primeira aula reaberta: Sergio, "Teste Cruzado G2" e "teste pessoa sem email" aparecem
+  destacados sem registro (14 de 17).
+
+**Observação.** O item (2) não teve teste manual: depende de um registro gravado antes da regra de
+aluno da aula, numa aula com data anterior à matrícula. A prova é o caso automatizado de
+`RF33_RF35_AulaConsolidadaTests`.
+
+**Prints (`docs/evidencias/`, 7 arquivos):**
+
+- `RF33-consolidada-sem-matricula-posterior.png` (T1: chamada em modo leitura com 14, sem o Sergio)
+- `RF35-aluno-sem-aulas-traco.png` (T2: Frequência com o traço na linha do Sergio)
+- `RF35-csv-traco.png` (T2: CSV com o traço na coluna "% Presença")
+- `RF38-resumo-igual-frequencia.png` (T3: Resumo do dia com 14 presentes e 0 ausentes)
+- `RF33-consolidar-lista-recarregada.png` (T4: lista recarregada com "Teste Cruzado G2" destacada)
+- `RF32-rematricula-uma-vez.png` (T5: chamada com cada pessoa uma vez)
+- `RF35-frequencia-linha-por-matricula.png` (T6: Sergio com uma linha por matrícula)
