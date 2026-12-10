@@ -99,17 +99,22 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 .Select(a => a.Id)
                 .ToList();
 
-            var contagens = await _db.Presencas.AsNoTracking()
+            // Um registro por pessoa em cada aula (AlunoDaAula), como na frequência da turma
+            // (RF35) e na Minha frequência (RF6): os três dão os mesmos números para o dia.
+            var registrosDoDia = await _db.Presencas.AsNoTracking()
                 .Where(p => aulasConsolidadasIds.Contains(p.AulaId))
-                .GroupBy(p => p.AulaId)
-                .Select(g => new
-                {
-                    AulaId = g.Key,
-                    Presentes = g.Count(p => p.Presente),
-                    Ausentes = g.Count(p => !p.Presente)
-                })
+                .Select(p => new RegistroDaAula(
+                    p.AulaId,
+                    p.AlunoDepartamentoId,
+                    p.AlunoDepartamento.PessoaId,
+                    p.AlunoDepartamento.DataMatricula,
+                    p.Presente))
                 .ToListAsync();
-            var porAula = contagens.ToDictionary(c => c.AulaId);
+            var porAula = AlunoDaAula.UmRegistroPorPessoa(registrosDoDia)
+                .GroupBy(r => r.AulaId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (Presentes: g.Count(r => r.Presente), Ausentes: g.Count(r => !r.Presente)));
 
             // Turmas ativas e, mesmo inativadas depois, as que tiveram aula na data: assim os
             // totais de presença, ausência e visitantes cobrem as mesmas aulas que os totais
@@ -220,57 +225,55 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 .ToListAsync();
 
             var totalAulas = aulas.Count;
-            var diaDaAula = aulas.ToDictionary(a => a.Id, a => _relogio.DataLocal(a.Data));
+            var idsAulas = aulas.Select(a => a.Id).ToList();
 
-            // RF35 / RF37 com a regra única de aluno da aula (AlunoDaAula): o relatório não
-            // esquece quem saiu. Entram as matrículas ativas no período, como antes, e as
-            // encerradas no período ou depois, desde que a pessoa tenha sido aluno de alguma
-            // aula Consolidada dele; essas vêm com a data de saída. Cada aluno conta só as
-            // aulas em que era aluno da aula, mais as aulas em que já tem registro (registro
-            // gravado antes da regra): as anteriores à entrada e as posteriores à saída não
-            // viram "não registrado", e presenças + faltas + não registrado = aulas do aluno.
+            // RF35 / RF37 com a regra única de aluno da aula (AlunoDaAula). Só aulas
+            // Consolidadas entram, e numa aula Consolidada é aluno da aula quem tem registro
+            // nela, um registro por pessoa. Matrícula feita depois da consolidação, mesmo no
+            // mesmo dia, não conta. Entram no relatório as matrículas ativas na turma até o fim
+            // do período (quem ainda não teve aula aparece sem aulas) e toda matrícula com
+            // registro em aula do período, inclusive de quem saiu e de matrícula posterior ao
+            // fim do período (registro gravado antes da regra); quem saiu vem com a data de
+            // saída. Os números batem com a Minha frequência (RF6) e o Resumo do dia (RF38).
+            var registros = AlunoDaAula.UmRegistroPorPessoa(await _db.Presencas
+                .AsNoTracking()
+                .Where(p => idsAulas.Contains(p.AulaId))
+                .Select(p => new RegistroDaAula(
+                    p.AulaId,
+                    p.AlunoDepartamentoId,
+                    p.AlunoDepartamento.PessoaId,
+                    p.AlunoDepartamento.DataMatricula,
+                    p.Presente))
+                .ToListAsync());
+
+            var idsComRegistro = registros.Select(r => r.MatriculaId).Distinct().ToList();
+
             var candidatas = await _db.AlunosDepartamentos
                 .AsNoTracking()
-                .Where(AlunoDaAula.NoPeriodo(_relogio, dataInicio, dataFim))
                 .Where(m =>
                     m.DepartamentoId == departamentoId &&
-                    m.Departamento.IgrejaId == igrejaId)
+                    m.Departamento.IgrejaId == igrejaId &&
+                    ((m.Ativo && m.DataMatricula <= fim) || idsComRegistro.Contains(m.Id)))
                 .OrderBy(m => m.Pessoa.Nome)
                 .Select(m => new
                 {
                     MatriculaId = m.Id,
                     m.PessoaId,
                     NomeAluno = m.Pessoa.Nome,
-                    m.DataMatricula,
                     m.DataSaida,
                     m.Ativo
                 })
                 .ToListAsync();
 
-            var idsAulas = aulas.Select(a => a.Id).ToList();
-            var idsCandidatas = candidatas.Select(m => m.MatriculaId).ToList();
-
-            // Registros das aulas Consolidadas do período, de quem pode estar no relatório.
-            var registros = await _db.Presencas
-                .AsNoTracking()
-                .Where(p => idsAulas.Contains(p.AulaId) && idsCandidatas.Contains(p.AlunoDepartamentoId))
-                .Select(p => new { p.AulaId, p.AlunoDepartamentoId, p.Presente })
-                .ToListAsync();
-
-            var registrado = registros.Select(r => (r.AulaId, r.AlunoDepartamentoId)).ToHashSet();
+            var registrosPorMatricula = registros.ToLookup(r => r.MatriculaId);
 
             var alunosBase = candidatas
                 .Select(m => new
                 {
                     Matricula = m,
-                    AulasDoAluno = aulas
-                        .Where(a =>
-                            AlunoDaAula.Era(_relogio, m.DataMatricula, m.DataSaida, m.Ativo, diaDaAula[a.Id]) ||
-                            registrado.Contains((a.Id, m.MatriculaId)))
-                        .Select(a => a.Id)
-                        .ToHashSet()
+                    Registros = registrosPorMatricula[m.MatriculaId].ToList()
                 })
-                .Where(x => x.Matricula.Ativo || x.AulasDoAluno.Count > 0)
+                .Where(x => x.Matricula.Ativo || x.Registros.Count > 0)
                 .ToList();
 
             var totalAlunos = alunosBase.Count;
@@ -295,16 +298,13 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 };
             }
 
-            var registrosPorMatricula = registros.ToLookup(r => r.AlunoDepartamentoId);
-
             var alunos = alunosBase
                 .Select(x =>
                 {
                     var m = x.Matricula;
-                    var dele = registrosPorMatricula[m.MatriculaId].ToList();
+                    var dele = x.Registros;
                     var presentes = dele.Count(r => r.Presente);
                     var ausentesMarcados = dele.Count(r => !r.Presente);
-                    var naoRegistrado = x.AulasDoAluno.Count(aulaId => !registrado.Contains((aulaId, m.MatriculaId)));
 
                     var percentual = dele.Count == 0
                         ? 0
@@ -317,10 +317,12 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                         NomeAluno = m.NomeAluno,
                         MatriculaAtiva = m.Ativo,
                         DataSaida = m.DataSaida is null ? null : ToUtc(m.DataSaida.Value),
-                        TotalAulas = x.AulasDoAluno.Count,
+                        // As aulas do aluno são as Consolidadas com registro dele: não há
+                        // "não registrado" (a consolidação exigiu o registro de todos).
+                        TotalAulas = dele.Count,
                         Presentes = presentes,
                         AusentesMarcados = ausentesMarcados,
-                        NaoRegistrado = naoRegistrado,
+                        NaoRegistrado = 0,
                         PercentualPresenca = percentual
                     };
                 })
@@ -335,13 +337,10 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 var presentes = daAula.Count(r => r.Presente);
                 var ausentesMarcados = daAula.Count(r => !r.Presente);
 
-                // Alunos da aula: quem estava matriculado no dia dela (inclusive quem saiu
-                // depois). Matrícula criada depois da aula não a rebaixa (CSU15).
-                var alunosDaAula = alunosBase.Where(x => x.AulasDoAluno.Contains(a.Id)).ToList();
-                var naoRegistrado = alunosDaAula.Count(x => !registrado.Contains((a.Id, x.Matricula.MatriculaId)));
-
-                // CSU15: percentual sobre os registros efetivos da aula (presentes + ausentes
-                // marcados), como no geral e no por aluno.
+                // Alunos da aula Consolidada: quem tem registro nela, um por pessoa; matrícula
+                // criada depois da consolidação não a rebaixa. CSU15: percentual sobre os
+                // registros efetivos da aula (presentes + ausentes marcados), como no geral e
+                // no por aluno.
                 var percentual = daAula.Count == 0
                     ? 0
                     : Math.Round((decimal)presentes / daAula.Count * 100m, 2);
@@ -351,10 +350,10 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                     AulaId = a.Id,
                     Data = ToUtc(a.Data),
                     Tema = a.Tema,
-                    TotalAlunos = alunosDaAula.Count,
+                    TotalAlunos = daAula.Count,
                     Presentes = presentes,
                     AusentesMarcados = ausentesMarcados,
-                    NaoRegistrado = naoRegistrado,
+                    NaoRegistrado = 0,
                     PercentualPresenca = percentual
                 };
             }).ToList();
@@ -673,14 +672,12 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 .GroupBy(p => p.AulaId)
                 .ToDictionary(g => g.Key, g => g.First().Presente);
 
-            // RF6 com a regra única de aluno da aula, como no RF35: entram as aulas em que a
-            // pessoa era aluno da aula (matriculada na data) e as em que já tem registro. As
-            // anteriores à matrícula não viram "Não registrado".
-            aulas = aulas
-                .Where(a =>
-                    mapaPresenca.ContainsKey(a.Id) ||
-                    AlunoDaAula.Era(_relogio, matricula.DataMatricula, matricula.DataSaida, matricula.Ativo, _relogio.DataLocal(a.Data)))
-                .ToList();
+            // RF6 com a regra única de aluno da aula, como no RF35: numa aula Consolidada é
+            // aluno da aula quem tem registro nela. Entram só as aulas com registro desta
+            // matrícula; as anteriores à matrícula e as consolidadas antes dela não viram
+            // "Não registrado". A matrícula ativa é sempre a mais recente da pessoa na turma,
+            // então o registro dela é o que vale também na frequência da turma.
+            aulas = aulas.Where(a => mapaPresenca.ContainsKey(a.Id)).ToList();
 
             var itens = new List<MinhaFrequenciaAulaRespostaDto>();
             var presentes = 0;

@@ -179,9 +179,9 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
         }
 
         // RF33 / RNFs 32.6, 33.2 e 33.3: só aulas Em aberto são consolidadas, e apenas
-        // quando todos os alunos da aula (regra única, AlunoDaAula.DaAula: matriculados na
-        // turma no dia da aula ou com registro nela; o mesmo conjunto que a tela de chamada
-        // lista) possuem registro explícito de presença ou ausência.
+        // quando todos os alunos da aula (regra única, AlunoDaAula.ListarAsync: matriculados
+        // na turma no dia da aula ou com registro nela, uma matrícula por pessoa; a mesma lista
+        // que a tela de chamada mostra) possuem registro explícito de presença ou ausência.
         public async Task<bool> ConsolidarAsync(int igrejaId, int aulaId)
         {
             var aula = await _repositorio.ObterPorIdAsync(igrejaId, aulaId);
@@ -190,22 +190,16 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
             if (aula.Situacao != SituacaoAula.EmAberto)
                 throw new InvalidOperationException("Somente aulas Em aberto podem ser consolidadas.");
 
-            var departamentoId = aula.Materia.DepartamentoId;
+            var alunosDaAula = await AlunoDaAula.ListarAsync(_db.AlunosDepartamentos, igrejaId, _relogio, aula);
 
-            var alunosSemRegistro = await _db.AlunosDepartamentos
-                .AsNoTracking()
-                .Where(AlunoDaAula.DaAula(_relogio, aula))
-                .Where(m =>
-                    m.DepartamentoId == departamentoId &&
-                    m.Departamento.IgrejaId == igrejaId &&
-                    !_db.Presencas.Any(p => p.AulaId == aulaId && p.AlunoDepartamentoId == m.Id))
-                .OrderBy(m => m.Pessoa.Nome)
+            var alunosSemRegistro = alunosDaAula
+                .Where(m => !m.TemRegistro)
                 .Select(m => new AlunoSemRegistroRespostaDto
                 {
-                    AlunoDepartamentoId = m.Id,
-                    NomeAluno = m.Pessoa.Nome
+                    AlunoDepartamentoId = m.MatriculaId,
+                    NomeAluno = m.NomeAluno
                 })
-                .ToListAsync();
+                .ToList();
 
             if (alunosSemRegistro.Count > 0)
                 throw new ChamadaIncompletaException(alunosSemRegistro);
@@ -213,10 +207,7 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
             // Aula sem nenhum aluno da aula e sem visitantes: consolidar não registraria nada e
             // a aula entraria nos relatórios como realizada sem ninguém (data errada ou aula
             // anterior às matrículas). A aula só com visitantes continua consolidável.
-            if (aula.QuantidadeVisitantes == 0 &&
-                !await _db.AlunosDepartamentos.AsNoTracking()
-                    .Where(AlunoDaAula.DaAula(_relogio, aula))
-                    .AnyAsync(m => m.DepartamentoId == departamentoId && m.Departamento.IgrejaId == igrejaId))
+            if (aula.QuantidadeVisitantes == 0 && alunosDaAula.Count == 0)
                 throw new InvalidOperationException(AlunoDaAula.MensagemAulaSemAlunos);
 
             aula.Situacao = SituacaoAula.Consolidada;

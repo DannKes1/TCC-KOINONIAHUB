@@ -33,21 +33,10 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
             if (aula is null)
                 throw new InvalidOperationException("Aula não encontrada para esta igreja.");
 
-            var departamentoId = aula.Materia.DepartamentoId;
-
-            // Alunos da aula (regra única, AlunoDaAula): matriculados na turma no dia da aula,
-            // inclusive quem saiu depois dele, numa aula antiga reaberta, e quem já tem registro
-            // nela (registro gravado antes da regra).
-            var matriculas = await _db.AlunosDepartamentos
-                .AsNoTracking()
-                .Include(m => m.Pessoa)
-                .Where(AlunoDaAula.DaAula(_relogio, aula))
-                .Where(m =>
-                    m.DepartamentoId == departamentoId &&
-                    m.Departamento.IgrejaId == igrejaId &&
-                    m.Pessoa.IgrejaId == igrejaId)
-                .OrderBy(m => m.Pessoa.Nome)
-                .ToListAsync();
+            // Alunos da aula (regra única, AlunoDaAula): na aula Em aberto, matriculados na
+            // turma no dia da aula, inclusive quem saiu depois dele, e quem já tem registro
+            // nela; na Consolidada (modo leitura), só quem tem registro. Uma matrícula por pessoa.
+            var matriculas = await AlunoDaAula.ListarAsync(_db.AlunosDepartamentos, igrejaId, _relogio, aula);
 
             //  Presenças já registradas na aula
             var presencas = await _db.Presencas
@@ -57,13 +46,13 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
             var resposta = matriculas.Select(m =>
             {
-                var p = presencas.FirstOrDefault(x => x.AlunoDepartamentoId == m.Id);
+                var p = presencas.FirstOrDefault(x => x.AlunoDepartamentoId == m.MatriculaId);
 
                 return new ItemChamadaCompletaRespostaDto
                 {
-                    AlunoDepartamentoId = m.Id,
+                    AlunoDepartamentoId = m.MatriculaId,
                     PessoaId = m.PessoaId,
-                    NomeAluno = m.Pessoa.Nome,
+                    NomeAluno = m.NomeAluno,
                     Presente = p?.Presente ?? false,
                     Observacao = p?.Observacao,
                     Registrado = p is not null
@@ -99,25 +88,26 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
             if (matriculas.Count != idsMatriculas.Count)
                 throw new InvalidOperationException("Uma ou mais matrículas são inválidas para esta aula/classe.");
 
-            // RF32 / RNF 32.6: só aluno da aula recebe registro (regra única, AlunoDaAula): quem
-            // estava matriculado no dia ou já tem registro nela. Tudo é validado antes de gravar:
-            // com um item recusado, nem as presenças nem os visitantes mudam.
-            var diaDaAula = AlunoDaAula.DiaDa(_relogio, aula);
-            var comRegistro = (await _db.Presencas.AsNoTracking()
-                    .Where(p => p.AulaId == aulaId && idsMatriculas.Contains(p.AlunoDepartamentoId))
-                    .Select(p => p.AlunoDepartamentoId)
-                    .ToListAsync())
-                .ToHashSet();
-            var foraDaAula = matriculas
-                .Where(m =>
-                    !comRegistro.Contains(m.Id) &&
-                    !AlunoDaAula.Era(_relogio, m.DataMatricula, m.DataSaida, m.Ativo, diaDaAula))
-                .Select(m => m.Pessoa.Nome)
-                .OrderBy(n => n)
-                .ToList();
+            // RF32 / RNF 32.6: só aluno da aula recebe registro, pela mesma lista que a chamada
+            // mostra (AlunoDaAula.ListarAsync). Tudo é validado antes de gravar: com um item
+            // recusado, nem as presenças nem os visitantes mudam.
+            var daAula = await AlunoDaAula.ListarAsync(_db.AlunosDepartamentos, igrejaId, _relogio, aula);
+            var idsDaAula = daAula.Select(a => a.MatriculaId).ToHashSet();
+            var pessoasDaAula = daAula.Select(a => a.PessoaId).ToHashSet();
+            var recusadas = matriculas.Where(m => !idsDaAula.Contains(m.Id)).ToList();
 
-            if (foraDaAula.Count > 0)
-                throw new InvalidOperationException(AlunoDaAula.MensagemForaDaChamada(foraDaAula));
+            if (recusadas.Count > 0)
+            {
+                var foraDaAula = recusadas.Where(m => !pessoasDaAula.Contains(m.PessoaId))
+                    .Select(m => m.Pessoa.Nome).OrderBy(n => n).ToList();
+                var porOutraMatricula = recusadas.Where(m => pessoasDaAula.Contains(m.PessoaId))
+                    .Select(m => m.Pessoa.Nome).OrderBy(n => n).ToList();
+
+                var mensagens = new List<string>();
+                if (foraDaAula.Count > 0) mensagens.Add(AlunoDaAula.MensagemForaDaChamada(foraDaAula));
+                if (porOutraMatricula.Count > 0) mensagens.Add(AlunoDaAula.MensagemOutraMatricula(porOutraMatricula));
+                throw new InvalidOperationException(string.Join(" ", mensagens));
+            }
 
             if (dto.QuantidadeVisitantes.HasValue)
             {

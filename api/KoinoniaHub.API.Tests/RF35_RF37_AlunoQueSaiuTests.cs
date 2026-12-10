@@ -116,9 +116,11 @@ namespace KoinoniaHub.API.Tests
         }
 
         [Fact]
-        public async Task MinhaFrequencia_AulasAntesDaEntrada_NaoViramNaoRegistrado()
+        public async Task MinhaFrequencia_SemRegistro_NenhumaAulaENenhumNaoRegistrado()
         {
-            // Entrou no dia D+3, sem registro: só a aula de D+7 é dele, e sem registro.
+            // Entrou no dia D+3, sem registro. As aulas do período são Consolidadas, e numa aula
+            // Consolidada é aluno da aula só quem tem registro nela: nenhuma aula é dele, nem a
+            // anterior à entrada nem a de D+7, consolidada sem o registro dele.
             var t = await PrepararAsync("rf35saiu5");
             int entrouId;
             using (var escopo = _fabrica.Services.CreateScope())
@@ -143,10 +145,9 @@ namespace KoinoniaHub.API.Tests
 
             Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
             using var json = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());
-            Assert.Equal(1, json.RootElement.GetProperty("totalAulas").GetInt32());
-            Assert.Equal(1, json.RootElement.GetProperty("naoRegistrado").GetInt32());
-            var aula = Assert.Single(json.RootElement.GetProperty("aulas").EnumerateArray());
-            Assert.Equal(t.AulaDepoisDaSaidaId, aula.GetProperty("aulaId").GetInt32());
+            Assert.Equal(0, json.RootElement.GetProperty("totalAulas").GetInt32());
+            Assert.Equal(0, json.RootElement.GetProperty("naoRegistrado").GetInt32());
+            Assert.Equal(0, json.RootElement.GetProperty("aulas").GetArrayLength());
         }
 
         [Fact]

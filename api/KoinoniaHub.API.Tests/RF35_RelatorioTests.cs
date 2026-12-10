@@ -137,9 +137,12 @@ namespace KoinoniaHub.API.Tests
             using var json = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());
             var aula = json.RootElement.GetProperty("aulas").EnumerateArray().Single(a => a.GetProperty("aulaId").GetInt32() == semRegistro);
 
+            // Numa aula Consolidada é aluno da aula só quem tem registro nela: sem registro,
+            // nenhum aluno da aula e nenhum "não registrado" (aula só com visitantes).
             Assert.Equal(0, aula.GetProperty("presentes").GetInt32());
             Assert.Equal(0, aula.GetProperty("ausentesMarcados").GetInt32());
-            Assert.Equal(2, aula.GetProperty("naoRegistrado").GetInt32());
+            Assert.Equal(0, aula.GetProperty("totalAlunos").GetInt32());
+            Assert.Equal(0, aula.GetProperty("naoRegistrado").GetInt32());
             Assert.Equal(0m, aula.GetProperty("percentualPresenca").GetDecimal());
             Assert.Equal(0m, json.RootElement.GetProperty("percentualPresencaGeral").GetDecimal());
         }
