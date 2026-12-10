@@ -249,10 +249,12 @@ function limparPresencas() {
   for (const l of linhas.value) l.presente = false;
 }
 
-// RF32: depois de um 400 no salvar nada foi gravado (por exemplo, a lista mostrava alguém
-// que não estava matriculado na data da aula, porque a matrícula mudou depois de a tela
-// abrir). A lista volta a ser a da API, e o que a pessoa já marcou nas linhas que continuam
-// nela, e os visitantes digitados, ficam como estavam, ainda não salvos.
+// RF32 / RF33: depois de um 400 no salvar ou na consolidação nada foi gravado (por exemplo,
+// a matrícula mudou depois de a tela abrir: a lista mostrava quem não é aluno da aula ou
+// não mostrava quem passou a ser). A lista volta a ser a da API, e o que a pessoa já marcou
+// nas linhas que continuam nela, e os visitantes digitados, ficam como estavam, ainda não
+// salvos. Se a aula já não está Em aberto (outra pessoa a consolidou), vale o que está
+// gravado: a tela fica em modo leitura.
 async function recarregarListaMantendoEdicoes() {
   const marcadas = new Map(
     linhas.value.map((l) => [l.alunoDepartamentoId, { presente: l.presente, observacao: l.observacao }]),
@@ -265,6 +267,7 @@ async function recarregarListaMantendoEdicoes() {
   ]);
   aula.value = a;
   aplicarLista(itens ?? [], a.quantidadeVisitantes);
+  if (a.situacao !== "EmAberto") return;
 
   for (const linha of linhas.value) {
     const marcada = marcadas.get(linha.alunoDepartamentoId);
@@ -276,20 +279,30 @@ async function recarregarListaMantendoEdicoes() {
   visitantes.value = visitantesDigitados;
 }
 
-// RF32: lote (upsert) com todos os alunos da lista e a contagem de visitantes.
-async function gravarChamada() {
+function ehErro400(e: unknown) {
+  return (e as { response?: { status?: number } })?.response?.status === 400;
+}
+
+// Executa a chamada à API e, num 400, recarrega a lista mantendo as edições antes de
+// repassar o erro (a mensagem da API continua na tela). Se a recarga também falhar, vale a
+// mensagem original.
+async function comRecargaNo400(acao: () => Promise<unknown>) {
   try {
-    await registrarChamada(
-      aulaId.value,
-      montarLoteChamada(linhas.value, visitantes.value),
-    );
+    await acao();
   } catch (e) {
-    if ((e as { response?: { status?: number } })?.response?.status === 400) {
-      // Se a recarga também falhar, vale a mensagem do salvar.
-      await recarregarListaMantendoEdicoes().catch(() => undefined);
-    }
+    if (ehErro400(e)) await recarregarListaMantendoEdicoes().catch(() => undefined);
     throw e;
   }
+}
+
+// RF32: lote (upsert) com todos os alunos da lista e a contagem de visitantes.
+async function gravarChamada() {
+  await comRecargaNo400(() =>
+    registrarChamada(
+      aulaId.value,
+      montarLoteChamada(linhas.value, visitantes.value),
+    ),
+  );
 
   const [a, itens] = await Promise.all([
     obterAula(aulaId.value),
@@ -348,7 +361,7 @@ function confirmarConsolidar() {
           await run(
             async () => {
               if (salvaAntes) await gravarChamada();
-              await consolidarAula(aulaId.value);
+              await comRecargaNo400(() => consolidarAula(aulaId.value));
               toastSuccess("Aula consolidada com sucesso.", "Consolidada");
               idsSemRegistro.value = new Set();
               aula.value = await obterAula(aulaId.value);
@@ -359,11 +372,14 @@ function confirmarConsolidar() {
         } catch (e) {
           const alunos = extrairAlunosSemRegistro(e);
           if (alunos.length > 0) {
-            // Uma mensagem só: a lista destacada substitui o erro genérico da API.
+            // Uma mensagem só: a lista destacada substitui o erro genérico da API. A lista
+            // já foi recarregada (comRecargaNo400), então quem entrou depois de a tela
+            // abrir aparece nela, destacado.
             erro.value = "";
-            idsSemRegistro.value = new Set(
-              alunos.map((a) => a.alunoDepartamentoId),
-            );
+            idsSemRegistro.value = new Set([
+              ...idsSemRegistro.value,
+              ...alunos.map((a) => a.alunoDepartamentoId),
+            ]);
           }
         }
       }),

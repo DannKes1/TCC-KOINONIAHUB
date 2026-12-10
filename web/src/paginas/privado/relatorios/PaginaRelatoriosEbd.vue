@@ -272,8 +272,20 @@ const itensRankingOrdenados = computed(() =>
   ),
 );
 
-// RF35 / RF37: as linhas da frequência levam o texto da saída para o CSV.
-const alunosFrequencia = computed(() => comTextoSaida(frequencia.value?.alunos ?? []));
+// RF35: aluno sem nenhuma aula no período (matrícula recente, sem registro em aula
+// Consolidada) mostra um traço no lugar de 0%, que se confundiria com 0% de presença.
+function semAulasNoPeriodo(item: { totalAulas?: number | null }): boolean {
+  return Number(item.totalAulas ?? 0) === 0;
+}
+
+// RF35 / RF37: as linhas da frequência levam para o CSV o texto da saída e o percentual
+// como aparece na tela (o traço de quem não teve aula).
+const alunosFrequencia = computed(() =>
+  comTextoSaida(frequencia.value?.alunos ?? []).map((a) => ({
+    ...a,
+    percentualCsv: semAulasNoPeriodo(a) ? "—" : a.percentualPresenca,
+  })),
+);
 
 const dadosGraficoRanking = computed(() => ({
   labels: itensRankingOrdenados.value.map((i: any) => i.nomeAluno),
@@ -671,9 +683,17 @@ onMounted(async () => {
                     header="% Presença"
                     style="width: 220px"
                     sortable
+                    :exportable="false"
                   >
                     <template #body="{ data }">
-                      <div class="celula-presenca">
+                      <span
+                        v-if="semAulasNoPeriodo(data)"
+                        class="sem-aulas"
+                        title="Sem aulas no período"
+                        data-testid="frequencia-aluno-sem-aulas"
+                        >—</span
+                      >
+                      <div v-else class="celula-presenca">
                         <ProgressBar
                           class="barra-presenca"
                           :value="Number(data.percentualPresenca ?? 0)"
@@ -685,6 +705,8 @@ onMounted(async () => {
                       </div>
                     </template>
                   </Column>
+                  <!-- Só no CSV: o percentual como na tela, com o traço de quem não teve aula. -->
+                  <Column field="percentualCsv" header="% Presença" hidden />
                 </DataTable>
               </div>
 
@@ -1311,6 +1333,11 @@ onMounted(async () => {
   margin-left: 0.5rem;
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+/* RF35: aluno sem aulas no período, traço no lugar do percentual. */
+.sem-aulas {
+  color: var(--p-text-muted-color);
 }
 </style>
 

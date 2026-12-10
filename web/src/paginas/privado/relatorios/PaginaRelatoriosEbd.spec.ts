@@ -370,4 +370,35 @@ describe("PaginaRelatoriosEbd — quem saiu da turma (RF35, RF37)", () => {
     expect(cabecalhosVisiveis(wrapper, "ranking-faltas")).not.toContain("Saída");
     wrapper.unmount();
   });
+
+  it("frequência da turma: aluno sem aulas no período tem traço no lugar de 0%, na tela e no CSV", async () => {
+    const semAulas = { matriculaId: 3, pessoaId: 12, nomeAluno: "Carla", matriculaAtiva: true, dataSaida: null,
+      totalAulas: 0, presentes: 0, ausentesMarcados: 0, naoRegistrado: 0, faltasTotais: 0, percentualPresenca: 0 };
+    vi.mocked(obterFrequenciaTurma).mockResolvedValue({
+      departamentoId: 7, nomeDepartamento: "Jovens", dataInicio: "", dataFim: "",
+      totalAulas: 2, totalAlunos: 3, totalPresentes: 2, totalAusentesMarcados: 1,
+      totalNaoRegistrado: 0, percentualPresencaGeral: 66.67, alunos: [...alunos, semAulas], aulas: [],
+      aulasPendentes: [],
+    } as any);
+
+    const wrapper = await montar();
+
+    const tracos = wrapper.findAll('[data-testid="frequencia-aluno-sem-aulas"]');
+    expect(tracos).toHaveLength(1);
+    expect(tracos[0]!.text()).toBe("—");
+    const linhaCarla = tracos[0]!.element.closest("tr")!;
+    expect(linhaCarla.textContent).toContain("Carla");
+    expect(linhaCarla.textContent).not.toContain("0%");
+    // Quem teve aula e não esteve presente continua com 0%.
+    const linhaBruno = wrapper.findAll("tr").find((tr) => tr.text().includes("Bruno"))!;
+    expect(linhaBruno.text()).toContain("0%");
+
+    // CSV: uma coluna "% Presença", com o traço para quem não teve aula.
+    const csv = csvDaTabela(wrapper, "frequencia-alunos");
+    expect(csv.split("\n")[0]!.match(/"% Presença"/g)).toHaveLength(1);
+    expect(csv).toContain('"Carla","","0","0","0","—"');
+    expect(csv).toContain('"Bruno","Saiu em 09/09/2026","0","1","0","0"');
+    expect(cabecalhosVisiveis(wrapper, "frequencia-alunos").filter((h) => h === "% Presença")).toHaveLength(1);
+    wrapper.unmount();
+  });
 });

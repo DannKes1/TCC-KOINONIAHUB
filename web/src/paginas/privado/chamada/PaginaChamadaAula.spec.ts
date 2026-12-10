@@ -12,7 +12,11 @@ import {
   listarChamadaCompleta,
   registrarChamada,
 } from "../../../aplicacao/servicos/chamadasServico";
-import { consolidarAula } from "../../../aplicacao/servicos/aulasServico";
+import {
+  consolidarAula,
+  extrairAlunosSemRegistro,
+  obterAula,
+} from "../../../aplicacao/servicos/aulasServico";
 import type { ItemChamadaCompletaVM } from "../../../aplicacao/modelos/dtos";
 
 // Página da chamada (RF32 / RF33, CSU10 / CSU11):
@@ -326,6 +330,65 @@ describe("PaginaChamadaAula", () => {
       await flushPromises();
 
       expect(listarChamadaCompleta).not.toHaveBeenCalled();
+      wrapper.unmount();
+    });
+  });
+
+  // RF33 / CSU11 FA1: a consolidação recusada com a lista desatualizada (alguém foi
+  // matriculado depois de a tela abrir) recarrega a lista, como o salvar; quem faltava
+  // aparece destacado e a mensagem de "sem registro" fica na tela.
+  describe("400 na consolidação: a lista é recarregada", () => {
+    it("quem entrou depois de a tela abrir aparece destacado, com a mensagem", async () => {
+      const { wrapper } = await montar();
+
+      await wrapper.get('[data-testid="chamada-consolidar"]').trigger("click");
+      const opcoes = ultimaConfirmacao();
+      expect(opcoes.acceptLabel).toBe("Consolidar");
+
+      vi.mocked(consolidarAula).mockRejectedValueOnce({
+        response: { status: 400, data: { alunosSemRegistro: [{ alunoDepartamentoId: 3, nomeAluno: "Caio" }] } },
+      });
+      vi.mocked(extrairAlunosSemRegistro).mockReturnValueOnce([{ alunoDepartamentoId: 3, nomeAluno: "Caio" }]);
+      vi.mocked(listarChamadaCompleta).mockClear();
+      vi.mocked(listarChamadaCompleta).mockImplementation(async () => [
+        item(1, "Ana", true), item(2, "Bia", true), item(3, "Caio", false),
+      ]);
+
+      opcoes.accept!();
+      await flushPromises();
+
+      expect(listarChamadaCompleta).toHaveBeenCalledTimes(1);
+      const linhas = wrapper.findAll('[data-testid="chamada-linha"]');
+      expect(linhas.map((l) => l.get('[data-testid="chamada-nome"]').text())).toEqual(["Ana", "Bia", "Caio"]);
+      expect(linhas.map((l) => l.classes().includes("linha-chamada-sem-registro"))).toEqual([false, false, true]);
+      expect(wrapper.get('[data-testid="chamada-mensagem"]').text()).toContain("1 aluno sem registro");
+      expect(toasts).not.toContain("Aula consolidada com sucesso.");
+      wrapper.unmount();
+    });
+
+    it("aula consolidada por outra pessoa: a lista volta como gravada, em modo leitura, com a mensagem", async () => {
+      const MENSAGEM = "Somente aulas Em aberto permitem lançar ou alterar a chamada.";
+      const { wrapper } = await montar();
+
+      // Ana marcada na tela; Consolidar salva antes e a API recusa.
+      await wrapper.findAll('[data-testid="chamada-linha"]')[0]!.trigger("click");
+      await flushPromises();
+      await wrapper.get('[data-testid="chamada-consolidar"]').trigger("click");
+      const opcoes = ultimaConfirmacao();
+
+      vi.mocked(registrarChamada).mockRejectedValueOnce({ response: { status: 400, data: { mensagem: MENSAGEM } } });
+      vi.mocked(obterAula).mockResolvedValueOnce({
+        ...(await obterAula(5)),
+        situacao: "Consolidada",
+      });
+
+      opcoes.accept!();
+      await flushPromises();
+
+      expect(consolidarAula).not.toHaveBeenCalled();
+      const linhas = wrapper.findAll('[data-testid="chamada-linha"]');
+      expect(linhas[0]!.get('[data-testid="chamada-presente"] input').element).toHaveProperty("checked", false);
+      expect(wrapper.text()).toContain(MENSAGEM);
       wrapper.unmount();
     });
   });
