@@ -62,12 +62,15 @@ vi.mock("../../../aplicacao/servicos/atribuicoesServico", () => ({
   encerrarAtribuicao: vi.fn(),
 }));
 
-async function montar() {
+let roteadorAtual: ReturnType<typeof createRouter>;
+
+async function montar(endereco = "/departamentos/7/atribuicoes") {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/departamentos/:departamentoId/atribuicoes", component: PaginaAtribuicoesDepartamento }],
   });
-  await router.push("/departamentos/7/atribuicoes");
+  await router.push(endereco);
+  roteadorAtual = router;
   await router.isReady();
 
   const wrapper = mount({ template: "<RouterView />" }, {
@@ -281,6 +284,41 @@ describe("PaginaAtribuicoesDepartamento — encerrar atribuição (CSU18 FA1)", 
     expect(encerrarAtribuicao).toHaveBeenCalledWith(1);
     expect(listarAtribuicoesPorDepartamento).toHaveBeenCalledTimes(2);
 
+    wrapper.unmount();
+  });
+});
+
+describe("PaginaAtribuicoesDepartamento — função e situação na URL (quarto grupo)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  it("a lista abre com os filtros do endereço, e cada escolha volta para ele", async () => {
+    vi.mocked(listarAtribuicoesPorDepartamento).mockClear();
+    const wrapper = await montar("/departamentos/7/atribuicoes?funcao=auxiliar&situacao=inativas");
+
+    expect(listarAtribuicoesPorDepartamento).toHaveBeenCalledWith(7, { funcao: "Auxiliar", ativo: false });
+
+    const filtro = (id: string) => wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === id)!;
+    await wrapper.get("#atribuicao-filtro-busca").setValue("Paula");
+    await filtro("atribuicao-filtro-funcao").vm.$emit("update:modelValue", null);
+    await filtro("atribuicao-filtro-status").vm.$emit("update:modelValue", "true");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({});
     wrapper.unmount();
   });
 });

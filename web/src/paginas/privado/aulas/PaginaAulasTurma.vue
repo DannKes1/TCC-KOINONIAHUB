@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, reactive, ref } from "vue";
+import { usarFiltrosNaUrl, campoOpcao } from "../../../aplicacao/composables/usarFiltrosNaUrl";
 import { useRoute, useRouter } from "vue-router";
 
 import PageHeader from "../../../components/ui/PageHeader.vue";
@@ -99,6 +100,16 @@ const turma = ref<DepartamentoVM | null>(null);
 const aulas = ref<AulaVM[]>([]);
 const busca = ref("");
 const filtroSituacao = ref<FiltroSituacaoAula | null>(null);
+
+// Quarto grupo: a situação fica na URL (?situacao=); a busca por tema ou matéria não. A
+// chamada e as presenças abertas daqui voltam para este endereço, com o filtro.
+usarFiltrosNaUrl({
+  situacao: campoOpcao<FiltroSituacaoAula | null>(
+    filtroSituacao,
+    { "em-aberto": "EmAberto", pendentes: "Pendentes", consolidadas: "Consolidada", "nao-realizadas": "NaoRealizada" },
+    null,
+  ),
+});
 
 const totalPendentes = computed(
   () => aulas.value.filter((a) => a.pendenteFechamento).length,

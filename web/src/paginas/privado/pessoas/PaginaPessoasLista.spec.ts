@@ -65,12 +65,15 @@ const EM_USO = "Este e-mail já está em uso por outra pessoa.";
 const rejeicao = (data: unknown) => ({ response: { status: 400, data } });
 
 // O PageHeader lê a rota; a página é montada dentro de um RouterView.
-async function montar() {
+let roteadorAtual: ReturnType<typeof createRouter>;
+
+async function montar(endereco = "/pessoas") {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/pessoas", component: PaginaPessoasLista }],
   });
-  await router.push("/pessoas");
+  await router.push(endereco);
+  roteadorAtual = router;
   await router.isReady();
 
   const wrapper = mount({ template: "<RouterView />" }, {
@@ -254,6 +257,42 @@ describe("PaginaPessoasLista — erro da API dentro do diálogo (Corretiva G3)",
     expect(erroDoDialogo()!.textContent).toContain(UNICO_ADMIN);
     expect(wrapper.text()).not.toContain(UNICO_ADMIN);
 
+    wrapper.unmount();
+  });
+});
+
+describe("PaginaPessoasLista — situação na URL (quarto grupo)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  it("a situação vem do endereço (todas = filtro limpo) e volta para ele; a busca não vai para o endereço", async () => {
+    const wrapper = await montar("/pessoas?situacao=todas");
+    const filtro = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "pessoas-filtro-situacao")!;
+    expect(filtro.props("modelValue")).toBeNull();
+
+    await wrapper.get("#pessoas-filtro-busca").setValue("Maria");
+    await filtro.vm.$emit("update:modelValue", "Inativo");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({ situacao: "inativas" });
+
+    await filtro.vm.$emit("update:modelValue", "Ativo");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({});
     wrapper.unmount();
   });
 });

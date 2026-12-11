@@ -91,7 +91,9 @@ vi.mock("../../../aplicacao/servicos/aulasServico", () => ({
   extrairAlunosSemRegistro: vi.fn(() => []),
 }));
 
-async function montar() {
+let roteadorAtual: ReturnType<typeof createRouter>;
+
+async function montar(endereco = "/departamentos/7/aulas") {
   const recarregarResumo = vi.fn(async () => undefined);
   const router = createRouter({
     history: createMemoryHistory(),
@@ -101,7 +103,8 @@ async function montar() {
       { path: "/aulas/:aulaId/presencas", component: { template: "<div />" } },
     ],
   });
-  await router.push("/departamentos/7/aulas");
+  await router.push(endereco);
+  roteadorAtual = router;
   await router.isReady();
 
   const wrapper = mount({ template: "<RouterView />" }, {
@@ -420,5 +423,37 @@ describe("PaginaAulasTurma — Editar e Excluir aula Em aberto (RF45, 6.5)", () 
     campoTema.dispatchEvent(new Event("input"));
     await flushPromises();
     expect(document.querySelector('[data-testid="aula-dialogo-erro"]')).toBeNull();
+  });
+});
+
+describe("PaginaAulasTurma — situação na URL (quarto grupo)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  it("a situação vem do endereço e volta para ele; a busca não vai para o endereço", async () => {
+    const { wrapper } = await montar("/departamentos/7/aulas?situacao=pendentes");
+    const filtro = wrapper.findAllComponents(Dropdown).find((d) => d.props("placeholder") === "Todas as situações")!;
+    expect(filtro.props("modelValue")).toBe("Pendentes");
+
+    await wrapper.get('input[placeholder^="Buscar por tema"]').setValue("Atos");
+    await filtro.vm.$emit("update:modelValue", "NaoRealizada");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({ situacao: "nao-realizadas" });
+    wrapper.unmount();
   });
 });

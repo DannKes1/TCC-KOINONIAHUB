@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
+import { usarFiltrosNaUrl, campoOpcao } from "../../../aplicacao/composables/usarFiltrosNaUrl";
 import { useRouter } from "vue-router";
 
 import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
@@ -64,6 +65,11 @@ const editandoId = ref<number | null>(null);
 
 const filtroStatus = ref<"ativas" | "inativas" | "todas">("ativas");
 const busca = ref("");
+
+// Quarto grupo: a situação fica na URL (?situacao=); a busca por nome não.
+usarFiltrosNaUrl({
+  situacao: campoOpcao(filtroStatus, { ativas: "ativas", inativas: "inativas", todas: "todas" }, "ativas"),
+});
 
 const departamentosFiltrados = computed(() => {
   const termo = busca.value.trim().toLowerCase();

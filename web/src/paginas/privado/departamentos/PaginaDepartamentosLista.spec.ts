@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import SelectButton from "primevue/selectbutton";
 import PrimeVue from "primevue/config";
 import Tooltip from "primevue/tooltip";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -35,12 +36,15 @@ vi.mock("../../../aplicacao/servicos/departamentosServico", () => ({
 const EM_USO = "Já existe uma turma com este nome.";
 const rejeicao = (data: unknown) => ({ response: { status: 400, data } });
 
-async function montar() {
+let roteadorAtual: ReturnType<typeof createRouter>;
+
+async function montar(endereco = "/departamentos") {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/departamentos", component: PaginaDepartamentosLista }],
   });
-  await router.push("/departamentos");
+  await router.push(endereco);
+  roteadorAtual = router;
   await router.isReady();
 
   const wrapper = mount({ template: "<RouterView />" }, {
@@ -187,6 +191,38 @@ describe("PaginaDepartamentosLista — filtro, edição e inativação (CSU17)",
     expect(atualizarDepartamento).toHaveBeenCalledWith(7, { Nome: "Jovens", Tipo: "EBD", Ativo: false });
     expect(listarDepartamentos).toHaveBeenCalledTimes(2);
 
+    wrapper.unmount();
+  });
+});
+
+describe("PaginaDepartamentosLista — situação na URL (quarto grupo)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  it("a situação vem do endereço e volta para ele; a busca por nome não vai para o endereço", async () => {
+    const wrapper = await montar("/departamentos?situacao=inativas");
+    const filtro = wrapper.findComponent(SelectButton);
+    expect(filtro.props("modelValue")).toBe("inativas");
+
+    await wrapper.get('input[placeholder="Buscar por nome ou tipo..."]').setValue("Jovens");
+    await filtro.vm.$emit("update:modelValue", "todas");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({ situacao: "todas" });
     wrapper.unmount();
   });
 });

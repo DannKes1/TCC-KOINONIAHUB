@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import SelectButton from "primevue/selectbutton";
 import PrimeVue from "primevue/config";
 import { ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -25,13 +26,16 @@ function turma(departamentoId: number, nome: string, ativo: boolean): MinhaTurma
 const ATIVA = turma(7, "Jovens", true);
 const INATIVA = turma(9, "Turma antiga", false);
 
-async function montar(turmas: MinhaTurmaVM[]) {
+let roteadorAtual: ReturnType<typeof createRouter>;
+
+async function montar(turmas: MinhaTurmaVM[], endereco = "/minhas-turmas") {
   vi.mocked(listarMinhasTurmas).mockResolvedValue(turmas);
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/:pathMatch(.*)*", component: { template: "<div />" } }],
   });
-  await router.push("/minhas-turmas");
+  await router.push(endereco);
+  roteadorAtual = router;
   await router.isReady();
 
   const wrapper = mount(PaginaMinhasTurmas, { global: { plugins: [router, PrimeVue] } });
@@ -184,4 +188,46 @@ describe("PaginaMinhasTurmas — aluno e professor da mesma turma", () => {
       wrapper.unmount();
     });
   }
+});
+
+describe("PaginaMinhasTurmas — situação na URL (quarto grupo)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  it("a situação vem do endereço e cada escolha volta para ele, sem o padrão", async () => {
+    const wrapper = await montar([], "/minhas-turmas?situacao=inativas");
+    const filtro = wrapper.findComponent(SelectButton);
+    expect(filtro.props("modelValue")).toBe("inativas");
+
+    await filtro.vm.$emit("update:modelValue", "todas");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({ situacao: "todas" });
+
+    await filtro.vm.$emit("update:modelValue", "ativas");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({});
+    wrapper.unmount();
+  });
+
+  it("valor inválido no endereço: abre com Ativas e o parâmetro sai", async () => {
+    const wrapper = await montar([], "/minhas-turmas?situacao=arquivadas");
+    expect(wrapper.findComponent(SelectButton).props("modelValue")).toBe("ativas");
+    expect(roteadorAtual.currentRoute.value.query).toEqual({});
+    wrapper.unmount();
+  });
 });

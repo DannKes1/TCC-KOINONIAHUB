@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import {
   esquecerOrigens,
   registrarOrigem,
+  voltarDaAula,
   voltarDaMinhaFrequencia,
   voltarDaTurma,
 } from "./origemNavegacao";
@@ -130,5 +131,38 @@ describe("origemNavegacao (ajuste D1)", () => {
     await router.push("/minhas-turmas");
     await router.push("/departamentos/7/minha-frequencia");
     expect(voltarDaMinhaFrequencia()).toEqual({ para: "/minhas-turmas", rotulo: "Minhas Turmas" });
+  });
+
+  // Quarto grupo: o link de voltar leva ao endereço de origem com os filtros da URL.
+  describe("com os filtros da URL", () => {
+    it("a turma volta para Turmas EBD ou Minhas Turmas com a situação escolhida, mesmo depois de trocar de aba", async () => {
+      const router = await roteador("/departamentos?situacao=inativas", "/departamentos/7/matriculas?situacao=todas");
+      await router.push("/departamentos/7/aulas");
+      expect(voltarDaTurma(7, true)).toEqual({ para: "/departamentos?situacao=inativas", rotulo: "Turmas EBD" });
+
+      esquecerOrigens();
+      await roteador("/Minhas-Turmas/?situacao=todas", "/departamentos/8/aulas");
+      expect(voltarDaTurma(8, false)).toEqual({ para: "/minhas-turmas?situacao=todas", rotulo: "Minhas Turmas" });
+    });
+
+    it("a Minha frequência aberta por Minhas Turmas volta com o filtro", async () => {
+      await roteador("/minhas-turmas?situacao=inativas", "/departamentos/7/minha-frequencia");
+      expect(voltarDaMinhaFrequencia()).toEqual({ para: "/minhas-turmas?situacao=inativas", rotulo: "Minhas Turmas" });
+    });
+
+    it("a chamada e as presenças voltam para a aba Aulas de onde vieram, com o filtro; sem essa origem, para a aba Aulas", async () => {
+      const router = await roteador("/departamentos/7/aulas?situacao=pendentes", "/aulas/30/chamada");
+      expect(voltarDaAula(7)).toBe("/departamentos/7/aulas?situacao=pendentes");
+
+      // Da chamada para as presenças da mesma aula, a origem continua.
+      await router.push("/aulas/30/presencas");
+      expect(voltarDaAula(7)).toBe("/departamentos/7/aulas?situacao=pendentes");
+
+      // Outra turma, ou chamada aberta por outra tela (Painel): a aba Aulas sem filtro.
+      expect(voltarDaAula(8)).toBe("/departamentos/8/aulas");
+      await router.push("/");
+      await router.push("/aulas/31/chamada");
+      expect(voltarDaAula(7)).toBe("/departamentos/7/aulas");
+    });
   });
 });

@@ -10,6 +10,13 @@ import BotoesExportacao from "../../../components/ui/BotoesExportacao.vue";
 import ListaAulasPendentes from "../../../components/ui/ListaAulasPendentes.vue";
 
 import { useAsync } from "../../../aplicacao/composables/useAsync";
+import {
+  campoData,
+  campoDecimal,
+  campoInteiro,
+  campoOpcao,
+  usarFiltrosNaUrl,
+} from "../../../aplicacao/composables/usarFiltrosNaUrl";
 
 import Button from "primevue/button";
 import Tabs from "primevue/tabs";
@@ -50,8 +57,13 @@ const { carregando, erro, run, clearErrors } = useAsync();
 const turmas = ref<DepartamentoVM[]>([]);
 const turmaSelecionadaId = ref<number | null>(null);
 
-const dataInicio = ref<Date | null>(null);
-const dataFim = ref<Date | null>(null);
+// Período padrão: dos últimos 30 dias até hoje.
+const HOJE = new Date();
+const INICIO_PADRAO = new Date(HOJE.getFullYear(), HOJE.getMonth(), HOJE.getDate() - 30);
+const FIM_PADRAO = new Date(HOJE.getFullYear(), HOJE.getMonth(), HOJE.getDate());
+
+const dataInicio = ref<Date | null>(INICIO_PADRAO);
+const dataFim = ref<Date | null>(FIM_PADRAO);
 
 const autenticacao = usarAutenticacaoStore();
 const isAdministrativo = computed(() => autenticacao.isAdministrativo);
@@ -64,7 +76,7 @@ const subtituloPagina = computed(() =>
 );
 
 const resumo = ref<ResumoDiaVM | null>(null);
-const dataResumo = ref<Date | null>(new Date());
+const dataResumo = ref<Date | null>(FIM_PADRAO);
 
 const abaAtiva = ref<string>("frequencia");
 
@@ -85,6 +97,34 @@ const topRanking = ref<number>(10);
 const limiarAtencao = ref<number>(75);
 const limiarCritico = ref<number>(50);
 const faltasConsecutivasCritico = ref<number>(3);
+
+// Quarto grupo: turma, período, aba, data do resumo, limiares do acompanhamento e tamanho
+// do ranking ficam na URL, restaurados ao voltar ou recarregar. Valor inválido no endereço
+// é ignorado (vale o padrão da tela); a aba Resumo do dia só vale para a gestão, e a turma
+// só se existir na lista (carregarTurmas).
+usarFiltrosNaUrl({
+  turma: campoInteiro<number | null>(turmaSelecionadaId, null, 1, Number.MAX_SAFE_INTEGER),
+  inicio: campoData(dataInicio, INICIO_PADRAO),
+  fim: campoData(dataFim, FIM_PADRAO),
+  aba: campoOpcao(
+    abaAtiva,
+    isAdministrativo.value
+      ? { frequencia: "frequencia", acompanhamento: "acompanhamento", ranking: "ranking", resumo: "resumo" }
+      : { frequencia: "frequencia", acompanhamento: "acompanhamento", ranking: "ranking" },
+    "frequencia",
+  ),
+  data: campoData(dataResumo, FIM_PADRAO),
+  atencao: campoDecimal(limiarAtencao, 75, 0, 100),
+  critico: campoDecimal(limiarCritico, 50, 0, 100),
+  faltas: campoInteiro(faltasConsecutivasCritico, 3, 1, 50),
+  top: campoInteiro(topRanking, 10, 1, 100),
+});
+
+// Período invertido no endereço (fim antes do início): vale o período padrão.
+if (dataInicio.value && dataFim.value && dataFim.value < dataInicio.value) {
+  dataInicio.value = INICIO_PADRAO;
+  dataFim.value = FIM_PADRAO;
+}
 
 // Corretiva G5: a regra aplicada, com os valores digitados, fica escrita abaixo dos filtros.
 const regraAcompanhamento = computed(() =>
@@ -136,15 +176,6 @@ function formatarData(valor?: string | null) {
   if (!valor) return "-";
   const d = new Date(valor);
   return Number.isNaN(d.getTime()) ? "-" : d.toLocaleDateString("pt-BR");
-}
-
-function preencherPeriodoPadrao() {
-  const hoje = new Date();
-  const trintaDiasAtras = new Date();
-  trintaDiasAtras.setDate(hoje.getDate() - 30);
-
-  dataInicio.value = trintaDiasAtras;
-  dataFim.value = hoje;
 }
 
 const nomeTurmaSelecionada = computed(
@@ -322,14 +353,20 @@ const alturaGraficoRanking = computed(() => {
   return `${Math.max(180, quantidade * 34 + 60)}px`;
 });
 
+// Turma padrão: a primeira ativa da lista (ou a primeira, se nenhuma estiver ativa).
+function turmaPadrao(): number | null {
+  const primeiraAtiva = turmas.value.find((t) => t.ativo);
+  return primeiraAtiva?.id ?? turmas.value[0]?.id ?? null;
+}
+
 async function carregarTurmas() {
   await run(async () => {
     turmas.value = await listarDepartamentos();
 
-    if (!turmaSelecionadaId.value) {
-      const primeiraAtiva = turmas.value.find((t) => t.ativo);
-      turmaSelecionadaId.value =
-        primeiraAtiva?.id ?? turmas.value[0]?.id ?? null;
+    // Sem turma, ou com turma do endereço que não está na lista: vale a padrão.
+    const id = turmaSelecionadaId.value;
+    if (!id || !turmas.value.some((t) => t.id === id)) {
+      turmaSelecionadaId.value = turmaPadrao();
     }
   }, "Não foi possível carregar as turmas.");
 }
@@ -412,6 +449,11 @@ watch(abaAtiva, () => {
 });
 
 watch(turmaSelecionadaId, () => {
+  // O endereço sem turma (por exemplo, o menu leva de novo a esta tela): a padrão.
+  if (turmaSelecionadaId.value === null && turmas.value.length > 0) {
+    turmaSelecionadaId.value = turmaPadrao();
+    return;
+  }
   frequencia.value = null;
   acompanhamento.value = null;
   ranking.value = null;
@@ -428,8 +470,11 @@ function imprimir() {
 }
 
 onMounted(async () => {
-  preencherPeriodoPadrao();
+  const turmaDoEndereco = turmaSelecionadaId.value;
   await carregarTurmas();
+  // Turma restaurada do endereço e válida: o valor não mudou e o watch da turma não
+  // dispara, então a aba é carregada aqui (também a do resumo, que não depende de turma).
+  if (turmaSelecionadaId.value === turmaDoEndereco) carregarAbaSeVazia();
 });
 </script>
 
@@ -673,12 +718,6 @@ onMounted(async () => {
                     sortable
                   />
                   <Column
-                    field="naoRegistrado"
-                    header="Não registrado"
-                    style="width: 140px"
-                    sortable
-                  />
-                  <Column
                     field="percentualPresenca"
                     header="% Presença"
                     style="width: 220px"
@@ -747,12 +786,6 @@ onMounted(async () => {
                     field="ausentesMarcados"
                     header="Ausentes"
                     style="width: 110px"
-                    sortable
-                  />
-                  <Column
-                    field="naoRegistrado"
-                    header="Não registrado"
-                    style="width: 150px"
                     sortable
                   />
                   <Column

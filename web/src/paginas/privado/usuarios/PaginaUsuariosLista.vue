@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
+import { usarFiltrosNaUrl, campoOpcao } from "../../../aplicacao/composables/usarFiltrosNaUrl";
 
 import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
@@ -80,6 +81,17 @@ const opcoesStatus = [
   { label: "Ativo", value: "true" },
   { label: "Inativo", value: "false" },
 ];
+
+// Quarto grupo: perfil e situação ficam na URL (?perfil=, ?situacao=); a busca, que pode
+// conter nome ou e-mail, não.
+usarFiltrosNaUrl({
+  perfil: campoOpcao<string | null>(
+    filtroPerfil,
+    { admin: "Admin", pastor: "Pastor", superintendente: "Superintendente", professor: "Professor", usuario: "Usuario" },
+    null,
+  ),
+  situacao: campoOpcao<string | null>(filtroAtivo, { ativos: "true", inativos: "false", todos: null }, "true"),
+});
 
 const formularioCriacao = reactive({
   pessoaId: null as number | null,

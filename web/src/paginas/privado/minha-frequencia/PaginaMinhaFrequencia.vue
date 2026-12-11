@@ -42,7 +42,7 @@ function formatarData(valor?: string | null) {
 function corSituacao(s: string): "success" | "danger" | "secondary" {
   if (s === "Presente") return "success";
   if (s === "Ausente") return "danger";
-  return "secondary"; // Não registrado
+  return "secondary";
 }
 
 /** Aulas em que a chamada foi lançada (base do percentual). */
@@ -134,11 +134,6 @@ onMounted(carregar);
             :tom="tomFaltas"
           />
           <CardIndicador
-            rotulo="Não registrado"
-            :valor="dados.naoRegistrado"
-            icone="pi pi-minus-circle"
-          />
-          <CardIndicador
             rotulo="Aulas consolidadas"
             :valor="dados.totalAulas"
             icone="pi pi-calendar"
@@ -161,10 +156,6 @@ onMounted(carregar);
           <p class="legenda">
             {{ dados.presentes }} presença(s) em {{ aulasComChamada }} aula(s)
             consolidada(s).
-            <template v-if="dados.naoRegistrado > 0">
-              Outras {{ dados.naoRegistrado }} aula(s) ainda não tiveram a
-              chamada registrada e não entram neste cálculo.
-            </template>
           </p>
         </div>
 

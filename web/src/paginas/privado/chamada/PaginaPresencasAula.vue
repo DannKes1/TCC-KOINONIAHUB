@@ -10,6 +10,7 @@ import CartaoItem from "../../../components/ui/CartaoItem.vue";
 import CardIndicador from "../../../components/ui/CardIndicador.vue";
 import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
 
+import { voltarDaAula } from "../../../aplicacao/rotas/origemNavegacao";
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 
 import { obterAula } from "../../../aplicacao/servicos/aulasServico";
@@ -43,9 +44,10 @@ const presencasOrdenadas = computed(() =>
 );
 
 // Voltar para a Página da Turma (RF20), aba Aulas, com o nome da turma no rótulo.
+// Volta para a aba Aulas de onde veio, com o filtro de situação que estava na URL.
 const voltarPara = computed(() =>
   aula.value?.departamentoId
-    ? `/departamentos/${aula.value.departamentoId}/aulas`
+    ? voltarDaAula(aula.value.departamentoId)
     : "/minhas-turmas",
 );
 const voltarLabel = computed(

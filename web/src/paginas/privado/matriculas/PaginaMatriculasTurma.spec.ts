@@ -8,6 +8,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import PaginaMatriculasTurma from "./PaginaMatriculasTurma.vue";
 import type { OpcoesConfirmacao } from "../../../aplicacao/servicos/notificacoes";
 import {
+  listarAlunosDaTurma,
   listarPessoasDisponiveisDaTurma,
   matricular,
   removerMatricula,
@@ -66,13 +67,16 @@ async function filtrarMatriculas(wrapper: ReturnType<typeof mount>, valor: strin
   await flushPromises();
 }
 
-async function montar() {
+let roteadorAtual: ReturnType<typeof createRouter>;
+
+async function montar(endereco = "/departamentos/7/matriculas") {
   const recarregarResumo = vi.fn(async () => undefined);
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/departamentos/:departamentoId/matriculas", component: PaginaMatriculasTurma }],
   });
-  await router.push("/departamentos/7/matriculas");
+  await router.push(endereco);
+  roteadorAtual = router;
   await router.isReady();
 
   const wrapper = mount({ template: "<RouterView />" }, {
@@ -192,10 +196,39 @@ describe("PaginaMatriculasTurma — cartões no celular (6.4-C)", () => {
     expect(opcoes.header).toBe("Inativar matrícula");
     expect(opcoes.acceptLabel).toBe("Inativar");
     expect(opcoes.message).toContain("Ana");
+    // Quarto grupo: depois de inativar, Ana volta às pessoas disponíveis para matrícula.
+    vi.mocked(listarPessoasDisponiveisDaTurma).mockClear();
+    vi.mocked(listarAlunosDaTurma).mockClear();
     await opcoes.accept!();
     await flushPromises();
 
     expect(removerMatricula).toHaveBeenCalledWith(7, 2);
+    expect(recarregarResumo).toHaveBeenCalledTimes(1);
+    expect(listarAlunosDaTurma).toHaveBeenCalledWith(7);
+    expect(listarPessoasDisponiveisDaTurma).toHaveBeenCalledWith(7);
+    wrapper.unmount();
+  });
+
+  it("Matricular com sucesso recarrega também as pessoas disponíveis (quarto grupo)", async () => {
+    vi.mocked(listarPessoasDisponiveisDaTurma).mockResolvedValueOnce([
+      { id: 20, nome: "Dani", email: null, situacao: "Ativo", possuiConta: false } as any,
+    ]);
+    const { wrapper, recarregarResumo } = await montar();
+
+    await wrapper.find('button[aria-label="Matricular"]').trigger("click");
+    await flushPromises();
+    wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "matricula-pessoa")!
+      .vm.$emit("update:modelValue", 20);
+    await flushPromises();
+
+    vi.mocked(listarPessoasDisponiveisDaTurma).mockClear();
+    vi.mocked(listarAlunosDaTurma).mockClear();
+    document.querySelector<HTMLButtonElement>('[data-testid="matricula-dialogo-salvar"]')!.click();
+    await flushPromises();
+
+    expect(matricular).toHaveBeenCalledWith(7, { PessoaId: 20, Observacao: null });
+    expect(listarAlunosDaTurma).toHaveBeenCalledWith(7);
+    expect(listarPessoasDisponiveisDaTurma).toHaveBeenCalledWith(7);
     expect(recarregarResumo).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
@@ -238,6 +271,38 @@ describe("PaginaMatriculasTurma — cartões no celular (6.4-C)", () => {
     await flushPromises();
     expect(document.querySelector('[data-testid="matricula-dialogo-erro"]')).toBeNull();
 
+    wrapper.unmount();
+  });
+});
+
+describe("PaginaMatriculasTurma — situação na URL (quarto grupo)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  it("a situação da matrícula vem do endereço e volta para ele; a busca por nome não vai para o endereço", async () => {
+    const { wrapper } = await montar("/departamentos/7/matriculas?situacao=inativas");
+    const filtro = wrapper.findAllComponents(Dropdown).find((d) => d.attributes("data-testid") === "alunos-filtro-situacao")!;
+    expect(filtro.props("modelValue")).toBe("inativas");
+
+    await wrapper.get('[data-testid="alunos-filtro-busca"]').setValue("Ana");
+    await filtro.vm.$emit("update:modelValue", "todas");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({ situacao: "todas" });
     wrapper.unmount();
   });
 });

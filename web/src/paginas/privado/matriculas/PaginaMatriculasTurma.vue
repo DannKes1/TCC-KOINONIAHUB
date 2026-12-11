@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, reactive, ref } from "vue";
+import { usarFiltrosNaUrl, campoOpcao } from "../../../aplicacao/composables/usarFiltrosNaUrl";
 import { useRoute } from "vue-router";
 
 import PageHeader from "../../../components/ui/PageHeader.vue";
@@ -92,6 +93,11 @@ const OPCOES_FILTRO_MATRICULA: { label: string; value: FiltroMatricula }[] = [
 const busca = ref("");
 const filtroMatricula = ref<FiltroMatricula>("ativas");
 
+// Quarto grupo: a situação da matrícula fica na URL (?situacao=); a busca por nome não.
+usarFiltrosNaUrl({
+  situacao: campoOpcao(filtroMatricula, { ativas: "ativas", inativas: "inativas", todas: "todas" }, "ativas"),
+});
+
 const alunosFiltrados = computed(() => {
   const termo = busca.value.trim().toLowerCase();
   return alunos.value.filter((a) => {
@@ -175,15 +181,20 @@ async function carregarTudo() {
     if (!departamentoId.value) throw new Error("Departamento inválido.");
 
     turma.value = await obterDepartamento(departamentoId.value);
-
-    const [listaPessoas, listaAlunos] = await Promise.all([
-      listarPessoasDisponiveisDaTurma(departamentoId.value),
-      listarAlunosDaTurma(departamentoId.value),
-    ]);
-
-    pessoas.value = listaPessoas;
-    alunos.value = listaAlunos;
+    await recarregarListas();
   }, "Não foi possível carregar as matrículas.");
+}
+
+// Alunos da turma e pessoas disponíveis para matrícula andam juntos: matricular tira a
+// pessoa das disponíveis, e inativar a matrícula a devolve para uma nova matrícula.
+async function recarregarListas() {
+  const [listaPessoas, listaAlunos] = await Promise.all([
+    listarPessoasDisponiveisDaTurma(departamentoId.value),
+    listarAlunosDaTurma(departamentoId.value),
+  ]);
+
+  pessoas.value = listaPessoas;
+  alunos.value = listaAlunos;
 }
 
 function validarForm(): boolean {
@@ -204,7 +215,7 @@ async function salvar() {
     toastSuccess("Aluno matriculado com sucesso.", "Matriculado");
 
     dialogAberto.value = false;
-    alunos.value = await listarAlunosDaTurma(departamentoId.value);
+    await recarregarListas();
     await recarregarResumoDaTurma?.();
   }, "Não foi possível matricular o aluno.");
 }
@@ -224,7 +235,7 @@ function confirmarRemover(aluno: AlunoDaClasseVM) {
 
         toastSuccess("Matrícula inativada com sucesso.", "Inativada");
 
-        alunos.value = await listarAlunosDaTurma(departamentoId.value);
+        await recarregarListas();
         await recarregarResumoDaTurma?.();
       }, "Não foi possível inativar a matrícula.");
     },

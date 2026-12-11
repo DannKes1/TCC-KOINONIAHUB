@@ -12,6 +12,10 @@ import type { NavigationFailure, RouteLocationNormalized } from "vue-router";
 //
 // Minha frequência: aberta pelo Painel, volta para o Painel; nos demais casos, para Minhas
 // Turmas, como antes.
+//
+// O link de voltar leva ao endereço completo de origem, com os filtros que estavam na URL
+// (Minhas Turmas ou Turmas EBD com a situação escolhida). A chamada e as presenças de uma
+// aula, abertas pela aba Aulas, voltam para ela com o filtro de situação.
 
 export type Voltar = { para: string; rotulo: string };
 
@@ -25,13 +29,27 @@ const ABAS_DA_TURMA = /^\/departamentos\/\d+(\/(matriculas|materias|aulas|atribu
 const PAGINAS_DA_AULA = /^\/aulas\/\d+\/(chamada|presencas)$/;
 const MINHA_FREQUENCIA = /^\/departamentos\/\d+\/minha-frequencia$/;
 
-const origemDaTurma = ref<{ departamentoId: number | null; origem: OrigemTurma } | null>(null);
-const frequenciaAbertaPeloPainel = ref(false);
+const ABA_AULAS = /^\/departamentos\/\d+\/aulas$/;
+
+const origemDaTurma = ref<{
+  departamentoId: number | null;
+  origem: OrigemTurma;
+  caminho: string;
+} | null>(null);
+const voltarDaFrequencia = ref<Voltar | null>(null);
+const origemDaAula = ref<{ departamentoId: number; caminho: string } | null>(null);
 
 // O roteador aceita barra no fim e maiúsculas (favorito, endereço digitado); a tela é
 // reconhecida pelo caminho normalizado.
 function caminhoDa(rota: RouteLocationNormalized) {
   return rota.path.toLowerCase().replace(/\/+$/, "") || "/";
+}
+
+// Endereço de volta: o caminho normalizado e os parâmetros que estavam na URL (filtros).
+function enderecoDa(rota: RouteLocationNormalized) {
+  const inicioDosParametros = rota.fullPath.search(/[?#]/);
+  const parametros = inicioDosParametros >= 0 ? rota.fullPath.slice(inicioDosParametros) : "";
+  return caminhoDa(rota) + parametros;
 }
 
 function naFamiliaDaTurma(rota: RouteLocationNormalized) {
@@ -66,7 +84,22 @@ export function registrarOrigem(
   if (falha) return;
 
   if (MINHA_FREQUENCIA.test(caminhoDa(destino))) {
-    frequenciaAbertaPeloPainel.value = ehRotaReal(partida) && caminhoDa(partida) === "/";
+    voltarDaFrequencia.value = !ehRotaReal(partida)
+      ? null
+      : caminhoDa(partida) === "/"
+        ? VOLTAR_PAINEL
+        : caminhoDa(partida) === "/minhas-turmas"
+          ? { para: enderecoDa(partida), rotulo: VOLTAR_MINHAS_TURMAS.rotulo }
+          : null;
+  }
+
+  if (PAGINAS_DA_AULA.test(caminhoDa(destino))) {
+    const turmaPartida = turmaDaRota(partida);
+    if (ehRotaReal(partida) && ABA_AULAS.test(caminhoDa(partida)) && turmaPartida !== null) {
+      origemDaAula.value = { departamentoId: turmaPartida, caminho: enderecoDa(partida) };
+    } else if (!ehRotaReal(partida) || !PAGINAS_DA_AULA.test(caminhoDa(partida))) {
+      origemDaAula.value = null;
+    }
   }
 
   if (!naFamiliaDaTurma(destino)) return;
@@ -76,7 +109,9 @@ export function registrarOrigem(
   // Entrada na turma vinda de fora: a origem é a tela de partida (ou desconhecida).
   if (!ehRotaReal(partida) || !naFamiliaDaTurma(partida)) {
     const origem = origemPelaTela(partida);
-    origemDaTurma.value = origem ? { departamentoId: turmaDestino, origem } : null;
+    origemDaTurma.value = origem
+      ? { departamentoId: turmaDestino, origem, caminho: enderecoDa(partida) }
+      : null;
     return;
   }
 
@@ -91,19 +126,29 @@ export function registrarOrigem(
 /** Link de voltar da Página da Turma: a origem conhecida ou a regra por perfil. */
 export function voltarDaTurma(departamentoId: number, administrativo: boolean): Voltar {
   const atual = origemDaTurma.value;
-  const origem = atual && atual.departamentoId === departamentoId ? atual.origem : null;
-  if (origem === "minhas-turmas") return VOLTAR_MINHAS_TURMAS;
-  if (origem === "turmas-ebd") return VOLTAR_TURMAS_EBD;
+  if (atual && atual.departamentoId === departamentoId) {
+    const base = atual.origem === "minhas-turmas" ? VOLTAR_MINHAS_TURMAS : VOLTAR_TURMAS_EBD;
+    return { para: atual.caminho, rotulo: base.rotulo };
+  }
   return administrativo ? VOLTAR_TURMAS_EBD : VOLTAR_MINHAS_TURMAS;
 }
 
 /** Link de voltar de Minha frequência. */
 export function voltarDaMinhaFrequencia(): Voltar {
-  return frequenciaAbertaPeloPainel.value ? VOLTAR_PAINEL : VOLTAR_MINHAS_TURMAS;
+  return voltarDaFrequencia.value ?? VOLTAR_MINHAS_TURMAS;
+}
+
+/** Link de voltar da chamada e das presenças: a aba Aulas de onde vieram, com o filtro. */
+export function voltarDaAula(departamentoId: number): string {
+  const atual = origemDaAula.value;
+  return atual && atual.departamentoId === departamentoId
+    ? atual.caminho
+    : `/departamentos/${departamentoId}/aulas`;
 }
 
 /** Esquece as origens anotadas, como acontece ao recarregar a página. */
 export function esquecerOrigens() {
   origemDaTurma.value = null;
-  frequenciaAbertaPeloPainel.value = false;
+  voltarDaFrequencia.value = null;
+  origemDaAula.value = null;
 }

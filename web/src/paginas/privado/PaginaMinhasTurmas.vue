@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { usarFiltrosNaUrl, campoOpcao } from "../../aplicacao/composables/usarFiltrosNaUrl";
 import { useRouter } from "vue-router";
 import DataTable from "primevue/datatable";
 import Column from "primevue/column";
@@ -34,6 +35,12 @@ const carregando = ref(false);
 // inativas.
 type FiltroSituacao = "ativas" | "inativas" | "todas";
 const filtroStatus = ref<FiltroSituacao>("ativas");
+
+// Quarto grupo: a situação escolhida fica na URL (?situacao=), restaurada ao voltar ou
+// recarregar; o padrão (Ativas) não vai para o endereço.
+usarFiltrosNaUrl({
+  situacao: campoOpcao(filtroStatus, { ativas: "ativas", inativas: "inativas", todas: "todas" }, "ativas"),
+});
 const opcoesSituacao: { label: string; value: FiltroSituacao }[] = [
   { label: "Ativas", value: "ativas" },
   { label: "Inativas", value: "inativas" },

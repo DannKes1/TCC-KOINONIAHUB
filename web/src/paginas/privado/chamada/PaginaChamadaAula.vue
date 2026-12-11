@@ -10,6 +10,7 @@ import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
 import BarraAcoesFixa from "../../../components/ui/BarraAcoesFixa.vue";
 import LinhaChamada from "../../../components/chamada/LinhaChamada.vue";
 
+import { voltarDaAula } from "../../../aplicacao/rotas/origemNavegacao";
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 import { usarAcaoUnica } from "../../../aplicacao/composables/usarAcaoUnica";
 import {
@@ -142,9 +143,10 @@ const mensagem = computed<{ texto: string; tipo: "erro" | "aviso" } | null>(() =
 });
 
 // Voltar para a Página da Turma (RF20), aba Aulas; o rótulo é o nome da turma.
+// Volta para a aba Aulas de onde veio, com o filtro de situação que estava na URL.
 const voltarPara = computed(() =>
   aula.value?.departamentoId
-    ? `/departamentos/${aula.value.departamentoId}/aulas`
+    ? voltarDaAula(aula.value.departamentoId)
     : "/minhas-turmas",
 );
 const voltarLabel = computed(

@@ -4,6 +4,7 @@ import { ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import PaginaMinhaFrequencia from "./PaginaMinhaFrequencia.vue";
+import { obterMinhaFrequencia } from "../../../aplicacao/servicos/meusDadosServico";
 import { esquecerOrigens, registrarOrigem } from "../../../aplicacao/rotas/origemNavegacao";
 
 // Ajustes D1 e D3: aberta pelo Painel, Minha frequência volta para o Painel; pelas outras
@@ -83,5 +84,24 @@ describe("PaginaMinhaFrequencia — voltar e cabeçalho (ajustes D1 e D3)", () =
     await flushPromises();
     expect(semOrigem.router.currentRoute.value.path).toBe("/minhas-turmas");
     semOrigem.wrapper.unmount();
+  });
+});
+
+// Quarto grupo: "Não registrado" saiu da tela. Pela regra de aluno da aula, numa aula
+// Consolidada é aluno quem tem registro, então o valor é sempre zero; o campo continua na API.
+describe("PaginaMinhaFrequencia — sem \"Não registrado\" (quarto grupo)", () => {
+  it("nem o card nem a frase das aulas sem chamada aparecem, mesmo com valor na resposta", async () => {
+    vi.mocked(obterMinhaFrequencia).mockResolvedValueOnce({
+      departamentoId: 7, nomeDepartamento: "Jovens",
+      dataInicio: "2026-08-16T15:00:00Z", dataFim: "2026-11-14T15:00:00Z",
+      totalAulas: 3, presentes: 2, ausentesMarcados: 1, naoRegistrado: 4, percentualPresenca: 66.67,
+      aulas: [], aulasPendentes: [],
+    } as any);
+    const { wrapper } = await montar("/departamentos/7/minha-frequencia");
+
+    expect(wrapper.text()).toContain("2 presença(s) em 3 aula(s)");
+    expect(wrapper.text()).not.toContain("Não registrado");
+    expect(wrapper.text()).not.toContain("ainda não tiveram a");
+    wrapper.unmount();
   });
 });

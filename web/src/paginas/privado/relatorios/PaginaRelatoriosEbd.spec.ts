@@ -42,7 +42,9 @@ vi.mock("../../../aplicacao/servicos/relatoriosServico", () => ({
   obterResumoDia: vi.fn(async () => null),
 }));
 
-async function montar(perfil = "Admin") {
+let roteadorAtual: ReturnType<typeof createRouter>;
+
+async function montar(perfil = "Admin", endereco = "/relatorios/ebd") {
   const pinia = createPinia();
   setActivePinia(pinia);
   usarAutenticacaoStore().entrar({
@@ -57,7 +59,8 @@ async function montar(perfil = "Admin") {
     history: createMemoryHistory(),
     routes: [{ path: "/relatorios/ebd", component: PaginaRelatoriosEbd }],
   });
-  await router.push("/relatorios/ebd");
+  await router.push(endereco);
+  roteadorAtual = router;
   await router.isReady();
 
   const wrapper = mount({ template: "<RouterView />" }, {
@@ -396,9 +399,69 @@ describe("PaginaRelatoriosEbd — quem saiu da turma (RF35, RF37)", () => {
     // CSV: uma coluna "% Presença", com o traço para quem não teve aula.
     const csv = csvDaTabela(wrapper, "frequencia-alunos");
     expect(csv.split("\n")[0]!.match(/"% Presença"/g)).toHaveLength(1);
-    expect(csv).toContain('"Carla","","0","0","0","—"');
-    expect(csv).toContain('"Bruno","Saiu em 09/09/2026","0","1","0","0"');
+    expect(csv).toContain('"Carla","","0","0","—"');
+    expect(csv).toContain('"Bruno","Saiu em 09/09/2026","0","1","0"');
     expect(cabecalhosVisiveis(wrapper, "frequencia-alunos").filter((h) => h === "% Presença")).toHaveLength(1);
+
+    // Quarto grupo: "Não registrado" saiu das duas tabelas e do CSV (valor sempre zero).
+    expect(cabecalhosVisiveis(wrapper, "frequencia-alunos")).not.toContain("Não registrado");
+    expect(cabecalhosVisiveis(wrapper, "frequencia-aulas")).not.toContain("Não registrado");
+    expect(csv).not.toContain("Não registrado");
+    wrapper.unmount();
+  });
+});
+
+describe("PaginaRelatoriosEbd — estado na URL (quarto grupo)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  it("turma, período, aba e top vêm do endereço e o relatório abre com eles", async () => {
+    vi.mocked(obterRankingFaltas).mockClear();
+    const wrapper = await montar("Admin", "/relatorios/ebd?turma=7&aba=ranking&inicio=2026-11-01&fim=2026-11-30&top=5");
+
+    expect(obterRankingFaltas).toHaveBeenCalledWith({
+      departamentoId: 7, dataInicio: "2026-11-01", dataFim: "2026-11-30", top: 5,
+    });
+    expect(roteadorAtual.currentRoute.value.query).toEqual({
+      turma: "7", aba: "ranking", inicio: "2026-11-01", fim: "2026-11-30", top: "5",
+    });
+    wrapper.unmount();
+  });
+
+  it("valores inválidos: turma que não está na lista, Resumo do dia para o Professor e período invertido valem o padrão", async () => {
+    vi.mocked(obterFrequenciaTurma).mockClear();
+    const wrapper = await montar("Professor", "/relatorios/ebd?turma=99&aba=resumo&inicio=2026-12-01&fim=2026-11-01");
+
+    expect(obterFrequenciaTurma).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(obterFrequenciaTurma).mock.calls[0]![0].departamentoId).toBe(7);
+    expect(roteadorAtual.currentRoute.value.query).toEqual({ turma: "7" });
+    wrapper.unmount();
+  });
+
+  it("limiares do acompanhamento: o que é digitado vai para o endereço, com decimais", async () => {
+    const wrapper = await montar("Admin", "/relatorios/ebd?turma=7&aba=acompanhamento&critico=60.5");
+    expect(campoNumerico(wrapper, "relatorio-filtro-limiar-critico").props("modelValue")).toBe(60.5);
+
+    await campoNumerico(wrapper, "relatorio-filtro-limiar-atencao").vm.$emit("update:modelValue", 80);
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({
+      turma: "7", aba: "acompanhamento", atencao: "80", critico: "60.5",
+    });
     wrapper.unmount();
   });
 });

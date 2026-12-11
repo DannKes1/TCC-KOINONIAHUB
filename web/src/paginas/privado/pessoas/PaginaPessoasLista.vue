@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
+import { usarFiltrosNaUrl, campoOpcao } from "../../../aplicacao/composables/usarFiltrosNaUrl";
 
 import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
@@ -96,6 +97,12 @@ const opcoesSituacao = [
   { label: "Ativo", value: "Ativo" },
   { label: "Inativo", value: "Inativo" },
 ];
+
+// Quarto grupo: a situação fica na URL (?situacao=; "todas" quando o filtro é limpo); a
+// busca, que pode conter nome, e-mail ou celular, não.
+usarFiltrosNaUrl({
+  situacao: campoOpcao<string | null>(filtroSituacao, { ativas: "Ativo", inativas: "Inativo", todas: null }, "Ativo"),
+});
 
 const opcoesSexo = [
   { label: "Masculino", value: "Masculino" },

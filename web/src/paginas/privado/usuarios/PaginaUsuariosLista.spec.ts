@@ -61,7 +61,9 @@ function quando(iso: string) {
   });
 }
 
-async function montar() {
+let roteadorAtual: ReturnType<typeof createRouter>;
+
+async function montar(endereco = "/usuarios") {
   const pinia = createPinia();
   setActivePinia(pinia);
   usarAutenticacaoStore().entrar({
@@ -76,7 +78,8 @@ async function montar() {
     history: createMemoryHistory(),
     routes: [{ path: "/usuarios", component: PaginaUsuariosLista }],
   });
-  await router.push("/usuarios");
+  await router.push(endereco);
+  roteadorAtual = router;
   await router.isReady();
 
   const wrapper = mount({ template: "<RouterView />" }, {
@@ -306,6 +309,40 @@ describe("PaginaUsuariosLista — aviso da página (CSU19, RNF 15.3)", () => {
     expect(wrapper.text()).toContain("Na redefinição de acesso, a senha nunca é digitada pelo administrador.");
     expect(wrapper.text()).not.toContain("convite. A senha nunca é digitada pelo administrador.");
 
+    wrapper.unmount();
+  });
+});
+
+describe("PaginaUsuariosLista — perfil e situação na URL (quarto grupo)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+  it("perfil e situação vêm do endereço e voltam para ele; a busca não vai para o endereço", async () => {
+    const wrapper = await montar("/usuarios?perfil=professor&situacao=todos");
+    const filtro = (id: string) => wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === id)!;
+    expect(filtro("usuario-filtro-perfil").props("modelValue")).toBe("Professor");
+    expect(filtro("usuario-filtro-status").props("modelValue")).toBeNull();
+
+    await wrapper.get("#usuario-filtro-busca").setValue("ana@");
+    await filtro("usuario-filtro-perfil").vm.$emit("update:modelValue", "Admin");
+    await filtro("usuario-filtro-status").vm.$emit("update:modelValue", "false");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.query).toEqual({ perfil: "admin", situacao: "inativos" });
     wrapper.unmount();
   });
 });

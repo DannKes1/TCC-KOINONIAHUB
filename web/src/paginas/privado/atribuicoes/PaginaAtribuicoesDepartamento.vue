@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
+import { usarFiltrosNaUrl, campoOpcao } from "../../../aplicacao/composables/usarFiltrosNaUrl";
 import { useRoute } from "vue-router";
 
 import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
@@ -120,6 +121,13 @@ const opcoesStatus = [
   { label: "Ativo", value: "true" },
   { label: "Inativo", value: "false" },
 ];
+
+// Quarto grupo: função e situação ficam na URL (?funcao=, ?situacao=); a lista abre com os
+// filtros restaurados. A busca por nome não vai para o endereço.
+usarFiltrosNaUrl({
+  funcao: campoOpcao<string | null>(filtroFuncao, { professor: "Professor", auxiliar: "Auxiliar" }, null),
+  situacao: campoOpcao<string | null>(filtroAtivo, { ativas: "true", inativas: "false", todas: null }, FILTRO_ATIVO_PADRAO),
+});
 
 const formularioCriacao = reactive({
   pessoaId: null as number | null,
