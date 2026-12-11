@@ -3389,3 +3389,100 @@ aluno da aula, numa aula com data anterior à matrícula. A prova é o caso auto
 - `RF33-consolidar-lista-recarregada.png` (T4: lista recarregada com "Teste Cruzado G2" destacada)
 - `RF32-rematricula-uma-vez.png` (T5: chamada com cada pessoa uma vez)
 - `RF35-frequencia-linha-por-matricula.png` (T6: Sergio com uma linha por matrícula)
+
+## Ajustes antes da banca, quarto grupo de dezembro: pessoas disponíveis na aba Alunos, textos do PrimeVue em português, frequência sem "Não registrado" e estado das telas na URL (09 e 10/12/2026)
+
+**Escopo.** Ajustes só no front, sem mudança na API, sem migração de banco e sem mudar o texto do
+Termo de Uso e Sigilo:
+
+- **(1) Aba Alunos da turma (RF27, RF29).** Depois de matricular e depois de inativar uma
+  matrícula, a tela recarrega juntas a lista de alunos e a de pessoas disponíveis. Antes, só a lista
+  de alunos era recarregada: quem saía da turma só aparecia em Matricular depois de recarregar a
+  página.
+- **(2) Textos do PrimeVue em português.** O locale passou a ter todas as chaves do PrimeVue 4 em
+  português, inclusive as mensagens de lista vazia ("Nenhuma opção disponível", "Nenhum resultado
+  encontrado") e os rótulos lidos por leitor de tela ("Fechar", "Próxima página", "Linhas por
+  página"). Antes, só o calendário estava traduzido.
+- **(3) "Não registrado" fora da tela (RF35, RF6).** Pela regra de aluno da aula, numa aula
+  Consolidada é aluno quem tem registro, e o valor é sempre zero. Saiu das tabelas de alunos e de
+  aulas da Frequência da turma, do CSV e da Minha frequência (o cartão e a frase "Outras N aula(s)
+  ainda não tiveram a chamada registrada"). O campo continua na resposta da API.
+- **(4) Estado das telas na URL.** Filtros, aba, turma e período ficam no endereço da página e
+  são restaurados ao voltar (link de voltar ou botão do navegador) ou ao recarregar:
+
+  | Tela | Parâmetros |
+  |---|---|
+  | Minhas Turmas, Turmas EBD, aba Alunos, Pessoas | `situacao` (ativas, inativas, todas) |
+  | Usuários | `perfil` (admin, pastor, superintendente, professor, usuario) e `situacao` (ativos, inativos, todos) |
+  | aba Atribuições | `funcao` (professor, auxiliar) e `situacao` (ativas, inativas, todas) |
+  | aba Aulas | `situacao` (em-aberto, pendentes, consolidadas, nao-realizadas) |
+  | Relatórios EBD | `turma`, `inicio`, `fim`, `aba`, `data` (resumo do dia), `atencao`, `critico`, `faltas` (acompanhamento) e `top` (ranking) |
+
+  - O valor padrão da tela não vai para o endereço; o texto dos campos de busca nunca vai, porque
+    pode conter nome de pessoa.
+  - Valor inválido no endereço é ignorado e a tela usa o padrão. Nos Relatórios, a turma que não
+    está na lista vale a primeira ativa, a aba Resumo do dia só vale para a gestão e o período com
+    fim antes do início vale o período padrão.
+  - O link de voltar da turma e da Minha frequência leva ao endereço de origem com os filtros; a
+    chamada e as presenças abertas pela aba Aulas voltam para ela com o filtro de situação.
+  - Pelo menu, ou pelas abas da turma, a tela abre com os filtros padrão.
+  - Aba Aulas, Atribuições, limiares do Acompanhamento e tamanho do ranking não estavam no pedido
+    inicial e foram incluídos por terem filtro.
+
+**Validação automatizada (10/12/2026):**
+
+- `dotnet build`: 0 avisos, 0 erros. `dotnet test`: **296 aprovados** (sem mudança na API).
+- `vue-tsc -b`: limpo.
+- `npm run test`: 49 arquivos, **294 casos** (270 + 24):
+  - `usarFiltrosNaUrl.spec` (6, novo): leitura do endereço ao abrir; valor inválido ignorado e
+    retirado do endereço, sem perder os outros parâmetros; gravação com `replace` sem o valor
+    padrão; endereço sem parâmetros com a tela aberta volta ao padrão; nada gravado no endereço de
+    outra tela; limites de número, decimal, data e opção;
+  - `localePrimeVue.spec` (2, novo): todas as chaves do locale padrão do PrimeVue presentes; seletor
+    sem opções com "Nenhuma opção disponível";
+  - um caso por tela com filtro na URL: `PaginaMinhasTurmas.spec` +2, `PaginaDepartamentosLista.spec`
+    +1, `PaginaMatriculasTurma.spec` +1, `PaginaPessoasLista.spec` +1, `PaginaUsuariosLista.spec` +1,
+    `PaginaAtribuicoesDepartamento.spec` +1 (a lista abre com os filtros do endereço),
+    `PaginaAulasTurma.spec` +1, `PaginaRelatoriosEbd.spec` +3 (relatório gerado com turma, período,
+    aba e top do endereço; valores inválidos; limiares com decimais);
+  - `origemNavegacao.spec` +3: voltar da turma, da Minha frequência e da chamada com os filtros;
+  - `PaginaMatriculasTurma.spec` +1 e um caso ampliado: matricular e inativar recarregam as pessoas
+    disponíveis;
+  - `PaginaMinhaFrequencia.spec` +1: sem o cartão e sem a frase de "Não registrado"; o caso do
+    traço de `PaginaRelatoriosEbd.spec` confere as duas tabelas e o CSV sem a coluna.
+- `npm run build`: ok.
+- `npm run test:e2e`: **26 aprovados** (12 `chromium` + 14 `mobile`). O E2E-07 passou a fechar o
+  diálogo de importação pelo `data-testid` do botão do rodapé: com o locale em português, o "X" do
+  cabeçalho também se chama "Fechar".
+
+Com cada correção retirada, 18 no total, algum caso novo reprova.
+
+**Testes manuais (perfil `https` + `npm run dev`, Admin, desktop), executados pelo autor em
+10/12/2026:**
+
+- **T1 ✔** Aba Alunos da Adolescentes: a matrícula foi inativada e a pessoa apareceu em Matricular sem
+  recarregar a página. Depois de matriculada, a busca pelo nome no seletor mostrou "Nenhum resultado
+  encontrado".
+- **T2 ✔** Frequência da turma e CSV sem a coluna "Não registrado".
+- **T3 ✔** Relatórios EBD: a URL ficou com `turma=4`, `aba=acompanhamento` e `inicio=2026-10-08`; a
+  data fim padrão não vai para a URL.
+- **T4 ✔** Turmas EBD com o filtro Todas: URL com `situacao=todas`, mantida no F5, no link de voltar
+  da turma e no botão voltar do navegador. Pelo menu, a tela abre em Ativas.
+- **T5 ✔** Aba Alunos com Matrículas inativas e "ana" na busca: a URL tem `situacao=inativas` e não
+  tem o texto da busca.
+- **T6 ✔** Aba Aulas com o filtro Consolidadas: mantido ao voltar das presenças.
+- **T7 ✔** Valor inválido em `/relatorios/ebd?aba=xyz&turma=99999`: abre a Frequência da primeira
+  turma ativa.
+- **T8 ✔** Atribuições com Função Auxiliar: mantida no F5.
+- **T9 ✔** Pessoas sem filtro de situação: URL com `situacao=todas`, mantida no F5.
+- **T10 ✔** Usuários com Perfil Professor e Status Inativo: mantidos no F5.
+- **T11 ✔** Minha frequência de um aluno: quatro cartões, sem "Não registrado".
+
+**Prints (`docs/evidencias/`, 6 arquivos):**
+
+- `RF35-sem-nao-registrado.png` (T2: Frequência da turma sem a coluna)
+- `UI-relatorios-url.png` (T3: Relatórios com turma, aba e início na URL)
+- `UI-filtro-url-turmas-ebd.png` (T4: Turmas EBD com `situacao=todas`)
+- `UI-filtro-url-busca-fora.png` (T5: aba Alunos com o filtro na URL e a busca fora dela)
+- `UI-filtro-url-aulas-chamada.png` (T6: aba Aulas com Consolidadas depois de voltar)
+- `RF6-sem-nao-registrado.png` (T11: Minha frequência com quatro cartões)
