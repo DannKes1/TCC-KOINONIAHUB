@@ -52,7 +52,8 @@ test("E2E-07 importação CSV: criadas, e-mail repetido ignorado e nome repetido
   await expect(dialogo.getByTestId("importacao-ignoradas")).toHaveText("Ignoradas: 4");
   await expect(dialogo.getByTestId("importacao-para-conferencia")).toHaveText("Para conferência: 2");
 
-  await dialogo.getByRole("button", { name: "Fechar" }).click();
+  // O botão do rodapé (o "X" do cabeçalho também se chama "Fechar" desde o locale em português).
+  await dialogo.getByTestId("importacao-fechar").click();
   await expect(dialogo).toBeHidden();
 
   // Cadastro: as duas criadas uma vez só; a linha de e-mail repetido não virou pessoa.

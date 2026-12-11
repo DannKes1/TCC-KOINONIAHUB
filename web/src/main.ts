@@ -15,6 +15,8 @@ import ToastService from "primevue/toastservice";
 import ConfirmationService from "primevue/confirmationservice";
 import Tooltip from "primevue/tooltip";
 
+import { LOCALE_PT_BR } from "./aplicacao/localePrimeVue";
+
 const app = createApp(App);
 
 const pinia = createPinia();
@@ -55,67 +57,7 @@ app.use(PrimeVue, {
       `,
     },
   },
-  locale: {
-    firstDayOfWeek: 0,
-    dayNames: [
-      "domingo",
-      "segunda-feira",
-      "terça-feira",
-      "quarta-feira",
-      "quinta-feira",
-      "sexta-feira",
-      "sábado",
-    ],
-    dayNamesShort: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
-    dayNamesMin: ["D", "S", "T", "Q", "Q", "S", "S"],
-    monthNames: [
-      "janeiro",
-      "fevereiro",
-      "março",
-      "abril",
-      "maio",
-      "junho",
-      "julho",
-      "agosto",
-      "setembro",
-      "outubro",
-      "novembro",
-      "dezembro",
-    ],
-    monthNamesShort: [
-      "jan",
-      "fev",
-      "mar",
-      "abr",
-      "mai",
-      "jun",
-      "jul",
-      "ago",
-      "set",
-      "out",
-      "nov",
-      "dez",
-    ],
-    today: "Hoje",
-    clear: "Limpar",
-    dateFormat: "dd/mm/yy",
-    weekHeader: "Sem",
-    chooseYear: "Escolher ano",
-    chooseMonth: "Escolher mês",
-    chooseDate: "Escolher data",
-    prevDecade: "Década anterior",
-    nextDecade: "Próxima década",
-    prevYear: "Ano anterior",
-    nextYear: "Próximo ano",
-    prevMonth: "Mês anterior",
-    nextMonth: "Próximo mês",
-    prevHour: "Hora anterior",
-    nextHour: "Próxima hora",
-    prevMinute: "Minuto anterior",
-    nextMinute: "Próximo minuto",
-    am: "AM",
-    pm: "PM",
-  },
+  locale: LOCALE_PT_BR,
 });
 
 app.use(ToastService);
