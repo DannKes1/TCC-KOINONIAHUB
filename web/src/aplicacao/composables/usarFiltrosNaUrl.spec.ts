@@ -103,12 +103,33 @@ describe("usarFiltrosNaUrl", () => {
     wrapper.unmount();
   });
 
-  it("ao sair para outra tela, não grava nada no endereço dela", async () => {
-    const { router, wrapper } = await montar("/tela?situacao=inativas");
+  it("com o endereço já em outra tela e o componente ainda montado, não lê nem grava esse endereço", async () => {
+    // Montado fora do RouterView, o componente continua vivo depois da troca de rota: é a
+    // janela em que só a proteção por caminho impede ler ou gravar o endereço de outra tela.
+    const router: Router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: "/tela", component: { template: "<div />" } },
+        { path: "/outra", component: { template: "<div />" } },
+      ],
+    });
+    await router.push("/tela?situacao=inativas&turma=4");
+    await router.isReady();
+    const wrapper = mount(Tela, { global: { plugins: [router] } });
+    await flushPromises();
+    const tela = wrapper.vm as unknown as { situacao: string | null; turma: number | null };
+    expect(tela.situacao).toBe("inativas");
 
     await router.push("/outra");
     await flushPromises();
+    // Não leu o endereço da outra tela (sem parâmetros): os campos continuam como estavam.
+    expect(tela.situacao).toBe("inativas");
+    expect(tela.turma).toBe(4);
 
+    // Uma mudança agora não vai para o endereço da outra tela.
+    tela.situacao = null;
+    tela.turma = 9;
+    await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/outra");
     wrapper.unmount();
   });

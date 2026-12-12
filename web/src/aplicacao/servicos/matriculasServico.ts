@@ -54,6 +54,19 @@ export async function listarAlunosDaTurma(departamentoId: number) {
   return lista.map(normalizarAlunoDaClasse);
 }
 
+// RF27 / CSU12 FA3: corrige a data de entrada de uma matrícula ativa (só a gestão).
+export async function corrigirDataEntrada(
+  departamentoId: number,
+  matriculaId: number,
+  dataEntrada: string,
+): Promise<AlunoDaClasseVM> {
+  const resposta = await clienteHttp.patch(
+    `/api/departamentos/${departamentoId}/matriculas/${matriculaId}/data-entrada`,
+    { DataEntrada: dataEntrada },
+  );
+  return normalizarAlunoDaClasse(resposta.data);
+}
+
 export async function removerMatricula(
   departamentoId: number,
   matriculaId: number,

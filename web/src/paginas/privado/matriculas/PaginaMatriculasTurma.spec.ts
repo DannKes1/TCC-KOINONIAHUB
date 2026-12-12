@@ -1,5 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import PrimeVue from "primevue/config";
+import Calendar from "primevue/calendar";
 import Dropdown from "primevue/dropdown";
 import Tooltip from "primevue/tooltip";
 import { ref } from "vue";
@@ -12,7 +14,10 @@ import {
   listarPessoasDisponiveisDaTurma,
   matricular,
   removerMatricula,
+  corrigirDataEntrada,
 } from "../../../aplicacao/servicos/matriculasServico";
+import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
+import { diaIso } from "../../../aplicacao/dominio/dataEntrada";
 import { listarHistoricoPresencasDaPessoa } from "../../../aplicacao/servicos/presencasPessoaServico";
 
 // Etapa 6.4-C (RF20 / RF27–RF28): no celular a aba Alunos vira cartões — um por
@@ -42,6 +47,21 @@ vi.mock("../../../aplicacao/servicos/matriculasServico", () => ({
   listarPessoasDisponiveisDaTurma: vi.fn(async () => []),
   matricular: vi.fn(async () => undefined),
   removerMatricula: vi.fn(async () => undefined),
+  corrigirDataEntrada: vi.fn(async () => undefined),
+}));
+
+// RNF 27.7: aulas da turma para o aviso de quantas Em aberto passam a incluir o aluno.
+// Datas relativas a hoje: duas Em aberto (5 e 10 dias atrás) e uma Consolidada (7).
+function diasAtras(dias: number) {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - dias);
+}
+vi.mock("../../../aplicacao/servicos/aulasServico", () => ({
+  listarAulasPorDepartamento: vi.fn(async () => [
+    { id: 1, data: diasAtras(10).toISOString(), situacao: "EmAberto" },
+    { id: 2, data: diasAtras(7).toISOString(), situacao: "Consolidada" },
+    { id: 3, data: diasAtras(5).toISOString(), situacao: "EmAberto" },
+  ]),
 }));
 
 vi.mock("../../../aplicacao/servicos/parentescosServico", () => ({
@@ -69,8 +89,17 @@ async function filtrarMatriculas(wrapper: ReturnType<typeof mount>, valor: strin
 
 let roteadorAtual: ReturnType<typeof createRouter>;
 
-async function montar(endereco = "/departamentos/7/matriculas") {
+async function montar(endereco = "/departamentos/7/matriculas", perfil = "Admin") {
   const recarregarResumo = vi.fn(async () => undefined);
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  usarAutenticacaoStore().entrar({
+    ExpiraEm: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    UsuarioId: 1,
+    EmailUsuario: `${perfil.toLowerCase()}@teste.com`,
+    Perfil: perfil,
+    IgrejaId: 1,
+  });
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/departamentos/:departamentoId/matriculas", component: PaginaMatriculasTurma }],
@@ -82,7 +111,7 @@ async function montar(endereco = "/departamentos/7/matriculas") {
   const wrapper = mount({ template: "<RouterView />" }, {
     attachTo: document.body,
     global: {
-      plugins: [router, PrimeVue],
+      plugins: [pinia, router, PrimeVue],
       directives: { tooltip: Tooltip },
       provide: { turmaRecarregarResumo: recarregarResumo },
     },
@@ -303,6 +332,140 @@ describe("PaginaMatriculasTurma — situação na URL (quarto grupo)", () => {
     await filtro.vm.$emit("update:modelValue", "todas");
     await flushPromises();
     expect(roteadorAtual.currentRoute.value.query).toEqual({ situacao: "todas" });
+    wrapper.unmount();
+  });
+});
+
+// RF27 / CSU12 (RNFs 27.4 a 27.7): data de entrada ao matricular e "Corrigir data de entrada"
+// no ⋮, só para a gestão, com o aviso de quantas aulas Em aberto passam a incluir o aluno.
+describe("PaginaMatriculasTurma — data de entrada (RF27)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+  });
+
+  beforeEach(() => {
+    vi.mocked(matricular).mockClear();
+    vi.mocked(corrigirDataEntrada).mockClear();
+    vi.mocked(listarPessoasDisponiveisDaTurma).mockClear();
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const DANI = { id: 20, nome: "Dani", email: null, situacao: "Ativo", possuiConta: false } as any;
+
+  function calendario(wrapper: ReturnType<typeof mount>, inputId: string) {
+    return wrapper.findAllComponents(Calendar).find((c) => c.props("inputId") === inputId);
+  }
+
+  async function abrirMenuDoPrimeiroCartao(wrapper: ReturnType<typeof mount>) {
+    await wrapper.findAll('[data-testid="aluno-cartao"]')[0]!.get('[data-testid="menu-acoes"]').trigger("click");
+    await flushPromises();
+    return Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item-link, .p-menuitem-link"));
+  }
+
+  it("gestão: a data de entrada vai como dia civil e o aviso conta as aulas Em aberto que passam a incluir o aluno", async () => {
+    vi.mocked(listarPessoasDisponiveisDaTurma).mockResolvedValueOnce([DANI]);
+    const { wrapper } = await montar();
+
+    await wrapper.find('button[aria-label="Matricular"]').trigger("click");
+    await flushPromises();
+    wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "matricula-pessoa")!
+      .vm.$emit("update:modelValue", 20);
+    calendario(wrapper, "matricula-data-entrada")!.vm.$emit("update:modelValue", diasAtras(20));
+    await flushPromises();
+
+    expect(document.querySelector('[data-testid="matricula-aulas-incluidas"]')!.textContent)
+      .toContain("2 aulas Em aberto passam a incluir o aluno");
+
+    document.querySelector<HTMLButtonElement>('[data-testid="matricula-dialogo-salvar"]')!.click();
+    await flushPromises();
+    expect(matricular).toHaveBeenCalledWith(7, { PessoaId: 20, Observacao: null, DataEntrada: diaIso(diasAtras(20)) });
+    wrapper.unmount();
+  });
+
+  it("Professor: sem o campo de data de entrada e sem Corrigir no ⋮; matricula com a data do registro", async () => {
+    vi.mocked(listarPessoasDisponiveisDaTurma).mockResolvedValueOnce([DANI]);
+    const { wrapper } = await montar(undefined, "Professor");
+
+    const itens = await abrirMenuDoPrimeiroCartao(wrapper);
+    expect(itens.some((el) => el.textContent?.includes("Inativar matrícula"))).toBe(true);
+    expect(itens.some((el) => el.textContent?.includes("Corrigir data de entrada"))).toBe(false);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    await wrapper.find('button[aria-label="Matricular"]').trigger("click");
+    await flushPromises();
+    expect(calendario(wrapper, "matricula-data-entrada")).toBeUndefined();
+    wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "matricula-pessoa")!
+      .vm.$emit("update:modelValue", 20);
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>('[data-testid="matricula-dialogo-salvar"]')!.click();
+    await flushPromises();
+    expect(matricular).toHaveBeenCalledWith(7, { PessoaId: 20, Observacao: null });
+    wrapper.unmount();
+  });
+
+  it("Corrigir data de entrada pelo ⋮: aviso das aulas, envio do dia e listas recarregadas; recusa da API no diálogo", async () => {
+    vi.mocked(listarAlunosDaTurma).mockResolvedValueOnce([
+      { matriculaId: 2, pessoaId: 11, nome: "Ana", statusPessoa: "Ativo", matriculaAtiva: true, dataMatricula: new Date().toISOString() },
+    ]);
+    const { wrapper } = await montar();
+
+    const corrigir = (await abrirMenuDoPrimeiroCartao(wrapper)).find((el) => el.textContent?.includes("Corrigir data de entrada"));
+    expect(corrigir).toBeDefined();
+    corrigir!.click();
+    await flushPromises();
+    expect(document.body.textContent).toContain("Ana: entrada atual em");
+
+    calendario(wrapper, "correcao-data-entrada")!.vm.$emit("update:modelValue", diasAtras(12));
+    await flushPromises();
+    expect(document.querySelector('[data-testid="correcao-aulas-incluidas"]')!.textContent)
+      .toContain("2 aulas Em aberto passam a incluir o aluno");
+
+    // Recusa da API: a mensagem fica no diálogo, que continua aberto.
+    const MENSAGEM = "A nova data deixaria de fora o registro do aluno na aula de 01/12/2026.";
+    vi.mocked(corrigirDataEntrada).mockRejectedValueOnce({ response: { status: 400, data: { mensagem: MENSAGEM } } });
+    document.querySelector<HTMLButtonElement>('[data-testid="correcao-entrada-salvar"]')!.click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="correcao-entrada-erro"]')!.textContent).toContain(MENSAGEM);
+
+    // Aceita: envia o dia civil e recarrega as listas.
+    calendario(wrapper, "correcao-data-entrada")!.vm.$emit("update:modelValue", diasAtras(12));
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>('[data-testid="correcao-entrada-salvar"]')!.click();
+    await flushPromises();
+    expect(corrigirDataEntrada).toHaveBeenLastCalledWith(7, 2, diaIso(diasAtras(12)));
+    expect(listarPessoasDisponiveisDaTurma).toHaveBeenCalledWith(7);
+    expect(document.querySelector('[data-testid="correcao-entrada-salvar"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("matrícula gravada e recarga das listas com falha: aviso na página, com o diálogo já fechado", async () => {
+    vi.mocked(listarPessoasDisponiveisDaTurma).mockResolvedValueOnce([DANI]);
+    const { wrapper } = await montar();
+
+    await wrapper.find('button[aria-label="Matricular"]').trigger("click");
+    await flushPromises();
+    wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "matricula-pessoa")!
+      .vm.$emit("update:modelValue", 20);
+    await flushPromises();
+
+    vi.mocked(listarPessoasDisponiveisDaTurma).mockRejectedValueOnce(new Error("rede"));
+    document.querySelector<HTMLButtonElement>('[data-testid="matricula-dialogo-salvar"]')!.click();
+    await flushPromises();
+
+    expect(matricular).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-testid="matricula-dialogo-salvar"]')).toBeNull();
+    expect(wrapper.text()).toContain("A operação foi gravada, mas não foi possível atualizar a lista. Use Recarregar.");
     wrapper.unmount();
   });
 });

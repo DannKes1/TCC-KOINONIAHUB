@@ -249,6 +249,16 @@ describe("PaginaPainel — blocos da própria conta (ajustes C2 e C2b)", () => {
     wrapper.unmount();
   });
 
+  it("a nota do histórico do usuário diz o que ele soma: todas as turmas e matrículas", async () => {
+    const { wrapper } = await montar("Usuario", [turma(7, "Jovens", "Aluno")]);
+
+    const nota = wrapper.get(".card-tabela-nota").text();
+    expect(nota).toContain("todas as turmas e matrículas, inclusive as de turmas de que você já saiu");
+    expect(nota).toContain("a Minha frequência de cada turma considera só a matrícula atual");
+    expect(nota).not.toContain("mesma regra");
+    wrapper.unmount();
+  });
+
   it("depois de um Recarregar, a resposta antiga das turmas da conta é descartada", async () => {
     const { wrapper } = await montar("Admin", []);
     const recarregar = () =>

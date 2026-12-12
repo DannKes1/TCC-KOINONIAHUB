@@ -24,6 +24,7 @@ import Column from "primevue/column";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import Dropdown from "primevue/dropdown";
+import Calendar from "primevue/calendar";
 import InputText from "primevue/inputtext";
 import Tag from "primevue/tag";
 import type { MenuItem } from "primevue/menuitem";
@@ -38,7 +39,16 @@ import {
   listarAlunosDaTurma,
   matricular,
   removerMatricula,
+  corrigirDataEntrada,
 } from "../../../aplicacao/servicos/matriculasServico";
+import { listarAulasPorDepartamento } from "../../../aplicacao/servicos/aulasServico";
+import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
+import {
+  DATA_ENTRADA_MINIMA,
+  aulasEmAbertoIncluidas,
+  diaIso,
+  textoAulasIncluidas,
+} from "../../../aplicacao/dominio/dataEntrada";
 import { listarParentescosDaPessoa } from "../../../aplicacao/servicos/parentescosServico";
 
 import type {
@@ -55,6 +65,12 @@ const confirm = useConfirm();
 // aluno, com "Responsáveis" como ação principal e "Inativar matrícula" no ⋮, dez por
 // vez; no desktop a tabela continua igual.
 const compacta = usarTelaCompacta();
+
+// RF27 / RNF 27.4: informar a data de entrada ao matricular e corrigi-la depois é só da
+// gestão (Admin, Pastor, Superintendente); o Professor matricula com a data do registro.
+const autenticacao = usarAutenticacaoStore();
+const ehGestao = computed(() => autenticacao.isAdministrativo);
+const hoje = new Date();
 
 // Dentro da Página da Turma (RF20), avisa o cabeçalho para atualizar o contador de
 // alunos ativos depois de matricular ou inativar.
@@ -73,7 +89,7 @@ const {
 } = usarFormularioDialogo();
 
 // Campos com FieldError no diálogo: um erro da API fora deles vai para o aviso do topo.
-const CAMPOS_DO_DIALOGO = ["PessoaId", "Observacao"];
+const CAMPOS_DO_DIALOGO = ["PessoaId", "Observacao", "DataEntrada"];
 const avisoDoDialogo = aviso(CAMPOS_DO_DIALOGO);
 
 const departamentoId = computed(() => Number(route.params.departamentoId));
@@ -136,12 +152,37 @@ function itensAcoes(aluno: AlunoDaClasseVM): MenuItem[] {
       command: () => abrirHistorico(aluno),
     },
     {
+      label: "Corrigir data de entrada",
+      icon: "pi pi-calendar-plus",
+      visible: ehGestao.value && aluno.matriculaAtiva,
+      command: () => abrirCorrecao(aluno),
+    },
+    {
       label: "Inativar matrícula",
       icon: "pi pi-user-minus",
       visible: aluno.matriculaAtiva,
       command: () => confirmarRemover(aluno),
     },
   ];
+}
+
+// Dia da entrada, para a coluna e o cartão.
+function formatarDia(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "-" : d.toLocaleDateString("pt-BR");
+}
+
+// RNF 27.7: aulas da turma, para avisar quantas Em aberto passam a incluir o aluno. Só a
+// gestão usa; uma falha aqui só esconde o aviso.
+const aulasTurma = ref<{ data: string; situacao: string }[]>([]);
+
+async function carregarAulasDaTurma() {
+  if (!ehGestao.value) return;
+  try {
+    aulasTurma.value = await listarAulasPorDepartamento(departamentoId.value);
+  } catch {
+    aulasTurma.value = [];
+  }
 }
 
 const dialogHistoricoAberto = ref(false);
@@ -157,7 +198,12 @@ const dialogAberto = ref(false);
 const form = reactive({
   pessoaId: null as number | null,
   observacao: "",
+  dataEntrada: null as Date | null,
 });
+
+const aulasIncluidasNaMatricula = computed(() =>
+  form.dataEntrada ? aulasEmAbertoIncluidas(aulasTurma.value, form.dataEntrada, hoje) : null,
+);
 
 limparAoFechar(dialogAberto);
 limparAoAlterar(form);
@@ -173,7 +219,9 @@ function abrirNovo() {
   limparErrosDoDialogo();
   form.pessoaId = null;
   form.observacao = "";
+  form.dataEntrada = null;
   dialogAberto.value = true;
+  void carregarAulasDaTurma();
 }
 
 async function carregarTudo() {
@@ -206,18 +254,86 @@ function validarForm(): boolean {
 async function salvar() {
   if (!validarForm()) return;
 
+  let matriculou = false;
   await executarNoDialogo(async () => {
     await matricular(departamentoId.value, {
       PessoaId: form.pessoaId as number,
       Observacao: form.observacao?.trim() || null,
+      ...(form.dataEntrada ? { DataEntrada: diaIso(form.dataEntrada) } : {}),
     });
 
     toastSuccess("Aluno matriculado com sucesso.", "Matriculado");
 
     dialogAberto.value = false;
+    matriculou = true;
+  }, "Não foi possível matricular o aluno.");
+
+  if (matriculou) await atualizarDepoisDeGravar();
+}
+
+// Depois de gravar, o diálogo já fechou: uma falha ao recarregar as listas aparece no
+// aviso da página, e não no diálogo, onde ninguém a veria. A mensagem é sempre esta, para
+// deixar claro que a gravação valeu, qualquer que seja a causa da falha.
+const MENSAGEM_LISTA_DESATUALIZADA =
+  "A operação foi gravada, mas não foi possível atualizar a lista. Use Recarregar.";
+
+async function atualizarDepoisDeGravar() {
+  clearErrors();
+  try {
     await recarregarListas();
     await recarregarResumoDaTurma?.();
-  }, "Não foi possível matricular o aluno.");
+  } catch {
+    erro.value = MENSAGEM_LISTA_DESATUALIZADA;
+  }
+}
+
+// ── Corrigir data de entrada (RF27, CSU12 FA3; RNFs 27.5 a 27.7) ──
+const dialogCorrecaoAberto = ref(false);
+const alunoCorrecao = ref<AlunoDaClasseVM | null>(null);
+const formCorrecao = reactive({ dataEntrada: null as Date | null });
+const correcao = usarFormularioDialogo();
+const avisoDaCorrecao = correcao.aviso(["DataEntrada"]);
+correcao.limparAoFechar(dialogCorrecaoAberto);
+correcao.limparAoAlterar(formCorrecao);
+
+function abrirCorrecao(aluno: AlunoDaClasseVM) {
+  correcao.limpar();
+  alunoCorrecao.value = aluno;
+  const atual = new Date(aluno.dataMatricula);
+  formCorrecao.dataEntrada = Number.isNaN(atual.getTime())
+    ? null
+    : new Date(atual.getFullYear(), atual.getMonth(), atual.getDate());
+  dialogCorrecaoAberto.value = true;
+  void carregarAulasDaTurma();
+}
+
+const aulasIncluidasNaCorrecao = computed(() => {
+  const aluno = alunoCorrecao.value;
+  if (!formCorrecao.dataEntrada || !aluno) return null;
+  const atual = new Date(aluno.dataMatricula);
+  if (Number.isNaN(atual.getTime())) return null;
+  return aulasEmAbertoIncluidas(aulasTurma.value, formCorrecao.dataEntrada, atual);
+});
+
+async function salvarCorrecao() {
+  correcao.limpar();
+  const aluno = alunoCorrecao.value;
+  if (!formCorrecao.dataEntrada) {
+    correcao.errosLocais.DataEntrada = "Informe a data de entrada.";
+    return;
+  }
+  if (!aluno) return;
+  const dataEntrada = diaIso(formCorrecao.dataEntrada);
+
+  let corrigiu = false;
+  await correcao.executar(async () => {
+    await corrigirDataEntrada(departamentoId.value, aluno.matriculaId, dataEntrada);
+    toastSuccess("Data de entrada corrigida.", "Corrigida");
+    dialogCorrecaoAberto.value = false;
+    corrigiu = true;
+  }, "Não foi possível corrigir a data de entrada.");
+
+  if (corrigiu) await atualizarDepoisDeGravar();
 }
 
 function confirmarRemover(aluno: AlunoDaClasseVM) {
@@ -230,14 +346,13 @@ function confirmarRemover(aluno: AlunoDaClasseVM) {
     acceptLabel: "Inativar",
     rejectLabel: "Cancelar",
     accept: async () => {
-      await run(async () => {
+      const inativou = await run(async () => {
         await removerMatricula(departamentoId.value, aluno.matriculaId);
-
         toastSuccess("Matrícula inativada com sucesso.", "Inativada");
-
-        await recarregarListas();
-        await recarregarResumoDaTurma?.();
+        return true;
       }, "Não foi possível inativar a matrícula.");
+
+      if (inativou) await atualizarDepoisDeGravar();
     },
   });
 }
@@ -330,6 +445,7 @@ onMounted(carregarTudo);
           :titulo="aluno.nome"
           data-testid="aluno-cartao"
         >
+          <template #meta>Entrada em {{ formatarDia(aluno.dataMatricula) }}</template>
           <template #chips>
             <Tag
               :value="aluno.matriculaAtiva ? 'Matrícula ativa' : 'Matrícula inativa'"
@@ -392,6 +508,11 @@ onMounted(carregarTudo);
         </template>
         <Column field="nome" header="Aluno" sortable />
         <Column field="statusPessoa" header="Status da Pessoa" />
+        <Column field="dataMatricula" header="Entrada" sortable style="width: 120px">
+          <template #body="{ data }">
+            <span data-testid="aluno-entrada">{{ formatarDia(data.dataMatricula) }}</span>
+          </template>
+        </Column>
 
         <Column header="Matrícula ativa" style="width: 140px">
           <template #body="{ data }">
@@ -399,7 +520,7 @@ onMounted(carregarTudo);
           </template>
         </Column>
 
-        <Column header="Ações" style="width: 200px">
+        <Column header="Ações" style="width: 250px">
           <template #body="{ data }">
             <div style="display: flex; gap: 8px">
               <Button
@@ -417,6 +538,16 @@ onMounted(carregarTudo);
                 v-tooltip.top="'Histórico de presenças'"
                 data-testid="aluno-historico"
                 @click="abrirHistorico(data)"
+              />
+              <Button
+                v-if="ehGestao && data.matriculaAtiva"
+                icon="pi pi-calendar-plus"
+                severity="secondary"
+                :disabled="carregando"
+                v-tooltip.top="'Corrigir data de entrada'"
+                aria-label="Corrigir data de entrada"
+                data-testid="aluno-corrigir-entrada"
+                @click="abrirCorrecao(data)"
               />
               <Button
                 v-if="data.matriculaAtiva"
@@ -465,6 +596,27 @@ onMounted(carregarTudo);
           />
         </div>
 
+        <div v-if="ehGestao" style="display: flex; flex-direction: column; gap: 6px">
+          <label for="matricula-data-entrada">Data de entrada (opcional)</label>
+          <Calendar
+            v-model="form.dataEntrada"
+            inputId="matricula-data-entrada"
+            dateFormat="dd/mm/yy"
+            showIcon
+            showButtonBar
+            :maxDate="hoje"
+            :minDate="DATA_ENTRADA_MINIMA"
+            placeholder="Sem data, vale a de hoje"
+            data-testid="matricula-data-entrada"
+          />
+          <small
+            v-if="aulasIncluidasNaMatricula !== null"
+            class="texto-ajuda"
+            data-testid="matricula-aulas-incluidas"
+          >{{ textoAulasIncluidas(aulasIncluidasNaMatricula) }}</small>
+          <FieldError :texto="erroDoCampo('DataEntrada', 'dataEntrada')" />
+        </div>
+
         <div style="display: flex; flex-direction: column; gap: 6px">
           <label for="matricula-observacao">Observação (opcional)</label>
           <InputText
@@ -491,6 +643,63 @@ onMounted(carregarTudo);
           :loading="salvando"
           data-testid="matricula-dialogo-salvar"
           @click="salvar"
+        />
+      </template>
+    </Dialog>
+
+    <Dialog
+      v-model:visible="dialogCorrecaoAberto"
+      modal
+      :closable="!correcao.salvando.value"
+      :dismissableMask="!correcao.salvando.value"
+      header="Corrigir data de entrada"
+      style="width: 480px; max-width: 92vw"
+    >
+      <div class="page-container">
+        <InlineMessage
+          :texto="avisoDaCorrecao"
+          tipo="erro"
+          data-testid="correcao-entrada-erro"
+        />
+        <p v-if="alunoCorrecao" style="margin: 0">
+          {{ alunoCorrecao.nome }}: entrada atual em {{ formatarDia(alunoCorrecao.dataMatricula) }}.
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <label for="correcao-data-entrada">Nova data de entrada</label>
+          <Calendar
+            v-model="formCorrecao.dataEntrada"
+            inputId="correcao-data-entrada"
+            dateFormat="dd/mm/yy"
+            showIcon
+            :maxDate="hoje"
+            :minDate="DATA_ENTRADA_MINIMA"
+            data-testid="correcao-data-entrada"
+          />
+          <small
+            v-if="aulasIncluidasNaCorrecao !== null"
+            class="texto-ajuda"
+            data-testid="correcao-aulas-incluidas"
+          >{{ textoAulasIncluidas(aulasIncluidasNaCorrecao) }}</small>
+          <FieldError
+            data-testid="correcao-data-entrada-erro"
+            :texto="correcao.erroDoCampo('DataEntrada', 'dataEntrada')"
+          />
+        </div>
+      </div>
+
+      <template #footer>
+        <Button
+          label="Cancelar"
+          severity="secondary"
+          :disabled="correcao.salvando.value"
+          @click="dialogCorrecaoAberto = false"
+        />
+        <Button
+          label="Corrigir"
+          icon="pi pi-check"
+          :loading="correcao.salvando.value"
+          data-testid="correcao-entrada-salvar"
+          @click="salvarCorrecao"
         />
       </template>
     </Dialog>
@@ -610,3 +819,12 @@ onMounted(carregarTudo);
     />
   </div>
 </template>
+
+<style scoped>
+/* RNF 27.7: aviso de quantas aulas Em aberto passam a incluir o aluno. */
+.texto-ajuda {
+  color: var(--p-text-muted-color);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+</style>

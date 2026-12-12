@@ -182,6 +182,8 @@ export type MatriculaRespostaVM = {
 export type MatriculaCriarDTO = {
   PessoaId: number;
   Observacao?: string | null;
+  // RF27 / RNF 27.4: dia civil (aaaa-mm-dd), só para os perfis administrativos.
+  DataEntrada?: string;
 };
 
 export type AlunoDaClasseVM = {

@@ -857,9 +857,11 @@ onMounted(carregarPainel);
               Meu histórico de presenças ({{ rotuloJanela }})
             </div>
             <p class="card-tabela-nota">
-              Mesma janela e mesma regra de Minha Frequência, somando todas as suas
-              turmas. Só aulas Consolidadas entram nos números acima. Aulas Em aberto
-              ou Não realizadas aparecem na lista, mas não contam.
+              Mesma janela da Minha frequência, somando os seus registros em todas as
+              turmas e matrículas, inclusive as de turmas de que você já saiu; a Minha
+              frequência de cada turma considera só a matrícula atual. Só aulas
+              Consolidadas entram nos números acima. Aulas Em aberto ou Não realizadas
+              aparecem na lista, mas não contam.
             </p>
 
             <div
