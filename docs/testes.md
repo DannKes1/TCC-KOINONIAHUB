@@ -3486,3 +3486,112 @@ Com cada correção retirada, 18 no total, algum caso novo reprova.
 - `UI-filtro-url-busca-fora.png` (T5: aba Alunos com o filtro na URL e a busca fora dela)
 - `UI-filtro-url-aulas-chamada.png` (T6: aba Aulas com Consolidadas depois de voltar)
 - `RF6-sem-nao-registrado.png` (T11: Minha frequência com quatro cartões)
+
+
+## Ajustes antes da banca, quinto grupo de dezembro: data de entrada da matrícula, aviso quando a lista não recarrega e nota do histórico do aluno (11/12/2026)
+
+**Escopo.** Sem migração de banco e sem mudar o texto do Termo de Uso e Sigilo. O texto do RF27, das
+RNFs 27.4 a 27.7 (novas) e do CSU12 (passos 4 e 6, FA3 e FA4) foi aprovado pelo autor antes do código
+e entra na monografia no fechamento.
+
+- **(1) Data de entrada da matrícula (RF27, RNFs 27.4 a 27.7, CSU12).**
+  - Ao matricular, Admin, Pastor e Superintendente podem informar a "Data de entrada". Sem ela,
+    vale o dia do registro, como antes.
+  - Na aba Alunos, a ação "Corrigir data de entrada" fica no botão de calendário da linha
+    (desktop) e no ⋮ do cartão (celular). Só para a gestão e só em matrícula ativa.
+  - A data é um dia civil da igreja, gravada no início desse dia.
+  - Recusas, com o motivo na mensagem:
+    - data futura;
+    - data anterior a 01/01/2000;
+    - data anterior à saída de outra matrícula da mesma pessoa na turma (no mesmo dia da saída
+      é aceita);
+    - correção que deixaria fora de uma aula o registro que o aluno já tem nela.
+  - O perfil Professor não vê o campo nem a correção. Se enviar a data direto à API, recebe 403
+    e nada é gravado.
+  - Os dois diálogos informam quantas aulas Em aberto passam a incluir o aluno. As aulas
+    Consolidadas não mudam; para registrar o aluno nelas, o Administrador reabre a aula.
+  - A lista de alunos ganhou a coluna "Entrada" e, no cartão do celular, a linha "Entrada em
+    dd/mm/aaaa".
+  - Contrato da API (aditivo): campo opcional `DataEntrada` em `POST
+    /api/departamentos/{id}/matriculas` e a rota nova `PATCH
+    /api/departamentos/{id}/matriculas/{matriculaId}/data-entrada`, só para a gestão.
+  - Entre duas matrículas da mesma pessoa na turma, a "mais recente" passou a ser a criada por
+    último. A data de entrada corrigível deixou de indicar a ordem de criação.
+- **(2) Aviso quando a lista não recarrega (RF27, RF29).** Se a matrícula, a correção ou a
+  inativação foram gravadas e a recarga das listas falha, a página mostra "A operação foi gravada,
+  mas não foi possível atualizar a lista. Use Recarregar.". Antes, o erro ia para o diálogo, que
+  já estava fechado.
+- **(3) Nota do histórico no Painel do aluno (RF3).** A frase diz que o histórico soma os
+  registros de todas as turmas e matrículas da pessoa, inclusive as de turmas de que ela já saiu,
+  e que a Minha frequência de cada turma considera só a matrícula atual.
+- **(4) E2E-06.** A semente volta a criar a aula de uma semana atrás, com os alunos matriculados
+  com data de entrada de duas semanas atrás, e o cenário volta a conferir a etiqueta "pendente".
+
+**Validação automatizada (11/12/2026):**
+
+- `dotnet build`: 0 avisos, 0 erros. `dotnet test`: **303 aprovados** (296 + 7):
+  - `RF27_DataEntradaTests` (6, novo):
+    - matrícula com data no passado: a aula Consolidada não muda e a aula Em aberto passa a
+      listar o aluno;
+    - correção da data dos alunos de uma turma para lançar e consolidar as aulas do mês anterior;
+    - recusas (futura, anterior a 2000, anterior à saída da matrícula anterior) e entrada no dia
+      da saída aceita;
+    - Professor com data recebe 403 e nada é gravado; sem data, matricula;
+    - correção só pela gestão, só em matrícula ativa, sem deixar registro fora, e 404 para
+      matrícula de outra turma;
+    - rematrícula com entrada no dia da saída: a chamada usa a matrícula nova.
+  - `AlunoDaAulaBordasNoBancoTests` (1, novo): a borda do dia da igreja conferida pela chamada da
+    API, com a consulta no banco (matrícula às 23h e à 0h, saída às 21h da véspera, à 0h30 e às
+    23h do dia).
+- `vue-tsc -b`: limpo.
+- `npm run test`: 50 arquivos, **303 casos** (294 + 9):
+  - `dataEntrada.spec` (4, novo): contagem das aulas Em aberto incluídas e texto do aviso;
+  - `PaginaMatriculasTurma.spec` +4:
+    - a gestão informa a data e vê o aviso;
+    - o Professor fica sem o campo e sem a correção;
+    - correção recusada mostra o motivo no diálogo e depois é aceita;
+    - falha na recarga mostra o aviso na página;
+  - `PaginaPainel.spec` +1: a nota do histórico;
+  - `usarFiltrosNaUrl.spec`: o caso de "outra tela" passou a manter o componente montado depois
+    da troca de rota, e reprova sem a proteção por caminho.
+- `npm run build`: ok.
+- `npm run test:e2e`: **26 aprovados** (12 `chromium` + 14 `mobile`), com o E2E-06 conferindo
+  "pendente".
+
+Com cada correção retirada, 17 no total (9 na API e 8 no front), algum caso novo reprova.
+
+**Testes manuais (perfil `https` + `npm run dev`, turma Adolescentes), executados pelo autor em
+11/12/2026:**
+
+- **T1 ✔** Admin. Aula de 06/12/2026 criada Em aberto. Renata Martins Castro matriculada com data
+  de entrada 01/12/2026:
+  - o aviso mostrou 3 aulas Em aberto, e a coluna Entrada ficou em 01/12/2026;
+  - a chamada de 06/12 passou a listá-la (14 alunos);
+  - a chamada de uma aula Consolidada de dezembro não mudou.
+- **T2 ✔** Jessica da Silva matriculada sem data: entrada em 11/12/2026 e fora da chamada da aula
+  de 15/11/2026. Com a data corrigida para 01/11/2026, passou a constar na chamada de 15/11, e a
+  aula foi consolidada.
+- **T3 ✔** Recusas e limite:
+  - correção da Jessica para 20/11/2026 recusada, porque deixaria de fora o registro na aula de
+    15/11/2026;
+  - correção de "teste pessoa sem email" para 06/12/2026 recusada, por ser anterior à saída da
+    matrícula anterior (09/12/2026);
+  - no calendário, os dias depois de 11/12/2026 não podem ser escolhidos.
+- **T4 ✔** Perfil Professor: sem o campo de data no Matricular e sem o botão de correção na
+  linha.
+- **T5 ✔** Celular (393 × 852): os cartões mostram "Entrada em", e o ⋮ abre a correção.
+- **T6 ✔** Painel do aluno: a nota do histórico cita todas as turmas e matrículas. Sem print.
+
+O limite de 01/01/2000, a entrada no mesmo dia da saída e o 403 da API para o Professor estão
+provados pelo `RF27_DataEntradaTests`. O aviso da recarga com falha depende de uma falha de rede
+no meio da operação e está provado pelo `PaginaMatriculasTurma.spec`.
+
+**Prints (`docs/evidencias/`, 7 arquivos):**
+
+- `RF27-data-entrada-matricular.png` (T1: Matricular com a data de entrada e o aviso de 3 aulas)
+- `RF27-em-aberto-inclui-aluno.png` (T1: chamada de 06/12 com a aluna)
+- `RF27-correcao-recusada.png` (T3: correção que deixaria o registro de 15/11 fora)
+- `RF27-entrada-anterior-a-saida-recusada.png` (T3: data anterior à saída da matrícula anterior)
+- `RF27-data-futura-bloqueada.png` (T3: calendário sem os dias depois de hoje)
+- `RNF-27.4-professor-sem-data.png` (T4: Matricular do Professor sem o campo)
+- `RF27-cartao-entrada-393.png` (T5: cartões com "Entrada em" a 393 × 852)
