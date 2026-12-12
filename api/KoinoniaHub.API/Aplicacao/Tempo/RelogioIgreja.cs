@@ -32,6 +32,9 @@ namespace KoinoniaHub.API.Aplicacao.Tempo
         // Data de hoje no fuso da igreja.
         public DateOnly HojeLocal() => DataLocal(_tempo.GetUtcNow().UtcDateTime);
 
+        // Instante atual (UTC), do mesmo relógio: nos testes, a hora fixa.
+        public DateTime AgoraUtc() => _tempo.GetUtcNow().UtcDateTime;
+
         // Dia local de um instante gravado (UTC; o SQLite dos testes devolve Unspecified).
         public DateOnly DataLocal(DateTime instante)
         {

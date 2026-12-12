@@ -32,6 +32,11 @@ namespace KoinoniaHub.API.Controllers
             {
                 await _autorizacao.GarantirAcessoDepartamentoAsync(igrejaId, usuarioId, perfil, departamentoId);
 
+                // RNF 27.4: só os perfis administrativos informam a data de entrada; o perfil
+                // Professor que a envia é recusado (não ignorado).
+                if (dto.DataEntrada.HasValue && !Perfis.EhAdministrativo(perfil))
+                    return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = MensagemDataEntradaSoGestao });
+
                 var resposta = await _servico.MatricularAsync(igrejaId, departamentoId, dto);
                 return Ok(resposta);
             }
@@ -92,6 +97,40 @@ namespace KoinoniaHub.API.Controllers
         }
 
 
+
+        public const string MensagemDataEntradaSoGestao =
+            "Somente os perfis Admin, Pastor e Superintendente podem informar a data de entrada.";
+
+        // RF27 / CSU12 FA3 (RNFs 27.4 a 27.6): corrigir a data de entrada de uma matrícula ativa.
+        [HttpPatch("matriculas/{matriculaId:int}/data-entrada")]
+        [Authorize(Roles = "Admin,Pastor,Superintendente")]
+        public async Task<IActionResult> CorrigirDataEntrada(
+            [FromRoute] int departamentoId,
+            [FromRoute] int matriculaId,
+            [FromBody] MatriculaDataEntradaRequisicaoDto dto)
+        {
+            var igrejaId = UsuarioAutenticado.ObterIgrejaId(User);
+            var usuarioId = UsuarioAutenticado.ObterUsuarioId(User);
+            var perfil = UsuarioAutenticado.ObterPerfil(User);
+
+            try
+            {
+                await _autorizacao.GarantirAcessoDepartamentoAsync(igrejaId, usuarioId, perfil, departamentoId);
+
+                var resposta = await _servico.CorrigirDataEntradaAsync(igrejaId, departamentoId, matriculaId, dto.DataEntrada!.Value);
+                if (resposta is null) return NotFound(new { mensagem = "Matrícula não encontrada nesta turma." });
+
+                return Ok(resposta);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { mensagem = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { mensagem = ex.Message });
+            }
+        }
 
         [HttpDelete("matriculas/{matriculaId:int}")]
         public async Task<IActionResult> Inativar([FromRoute] int departamentoId, [FromRoute] int matriculaId)

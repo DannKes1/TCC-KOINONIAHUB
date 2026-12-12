@@ -16,7 +16,9 @@ namespace KoinoniaHub.API.Aplicacao.Regras
     //   os alunos da aula; quem foi matriculado depois, mesmo no mesmo dia, não entra nela,
     //   nem na chamada em modo leitura, nem nos relatórios (que só contam aulas Consolidadas).
     // - Uma matrícula por pessoa em cada aula (rematrícula no mesmo dia da saída): vale a que
-    //   tem registro na aula; sem registro em nenhuma, a mais recente.
+    //   tem registro na aula; sem registro em nenhuma, a mais recente. "Mais recente" é a de
+    //   maior id (a criada por último): a data de entrada pode ser corrigida (RF27) e deixa
+    //   de refletir a ordem de criação.
     //
     // A matrícula encerrada sempre tem DataSaida (inativar a matrícula ou a pessoa a grava, e
     // não há reativação: matricular de novo cria outra matrícula). Por defesa, matrícula
@@ -86,7 +88,6 @@ namespace KoinoniaHub.API.Aplicacao.Regras
                 .GroupBy(m => m.PessoaId)
                 .Select(g => g
                     .OrderByDescending(m => m.TemRegistro)
-                    .ThenByDescending(m => m.DataMatricula)
                     .ThenByDescending(m => m.MatriculaId)
                     .First())
                 .OrderBy(m => m.NomeAluno)
@@ -101,8 +102,7 @@ namespace KoinoniaHub.API.Aplicacao.Regras
             registros
                 .GroupBy(r => (r.AulaId, r.PessoaId))
                 .Select(g => g
-                    .OrderByDescending(r => r.DataMatricula)
-                    .ThenByDescending(r => r.MatriculaId)
+                    .OrderByDescending(r => r.MatriculaId)
                     .First())
                 .ToList();
 
