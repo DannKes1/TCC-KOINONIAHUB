@@ -179,15 +179,24 @@ export async function criarSemente(apiURL: string): Promise<Semente> {
       mobile: await criarTurmaComAlunos(api, `Turma Chamada Celular E2E ${id}`, "Chamada Celular", professor.pessoaId),
     };
 
-    // E2E-06: aula Consolidada de hoje, com A e B presentes e C ausente. É de hoje porque
-    // só é aluno da aula quem estava matriculado na data dela (regra única de aluno da
-    // aula), e a semente matricula pela API, com a data do registro.
-    const baseReabertura = await criarTurmaComAlunos(api, `Turma Reabertura E2E ${id}`, "Reabertura", professor.pessoaId);
+    // E2E-06: aula Consolidada de uma semana atrás, com A e B presentes e C ausente. Só
+    // é aluno da aula quem estava matriculado na data dela (regra única de aluno da aula),
+    // então os alunos entram com data de entrada de duas semanas atrás (RF27).
+    const umaSemanaAtras = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const duasSemanasAtras = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    const baseReabertura = await criarTurmaComAlunos(
+      api,
+      `Turma Reabertura E2E ${id}`,
+      "Reabertura",
+      professor.pessoaId,
+      3,
+      diaIsoLocal(duasSemanasAtras),
+    );
     const temaReabertura = "Aula para reabrir E2E";
     const aulaReabertura = await criarAula(api, {
       materiaId: baseReabertura.materiaId,
       professorId: professor.pessoaId,
-      data: new Date(),
+      data: umaSemanaAtras,
       tema: temaReabertura,
     });
     const chamadaReabertura = await obterChamada(api, aulaReabertura.id);
@@ -255,12 +264,20 @@ export async function criarSemente(apiURL: string): Promise<Semente> {
 
 // Turma com matéria e `quantidade` alunos novos (sem e-mail); com `professorId`, o
 // professor recebe atribuição "Professor" ativa na turma.
+// Dia local (aaaa-mm-dd), como a tela envia a data de entrada.
+function diaIsoLocal(data: Date): string {
+  const mm = String(data.getMonth() + 1).padStart(2, "0");
+  const dd = String(data.getDate()).padStart(2, "0");
+  return `${data.getFullYear()}-${mm}-${dd}`;
+}
+
 async function criarTurmaComAlunos(
   api: APIRequestContext,
   nome: string,
   rotuloAlunos: string,
   professorId: number | null,
   quantidade = 3,
+  dataEntrada?: string,
 ): Promise<TurmaSemeada> {
   const turma = await criarDepartamento(api, nome);
   if (professorId !== null) await criarAtribuicao(api, professorId, turma.id);
@@ -268,7 +285,7 @@ async function criarTurmaComAlunos(
   const sufixo = nome.split(" ").pop();
   for (const letra of ["A", "B", "C"].slice(0, quantidade)) {
     const pessoa = await criarPessoa(api, `Aluno ${letra} ${rotuloAlunos} E2E ${sufixo}`);
-    await matricular(api, turma.id, pessoa.id);
+    await matricular(api, turma.id, pessoa.id, dataEntrada);
     alunos.push({ pessoaId: pessoa.id, nome: pessoa.nome });
   }
   const materia = await criarMateria(api, turma.id, `Matéria ${rotuloAlunos} E2E`);

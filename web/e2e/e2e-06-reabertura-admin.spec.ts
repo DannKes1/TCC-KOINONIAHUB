@@ -5,12 +5,11 @@ import { login, novoClienteApi, obterChamada } from "./apoio/api";
 import { ARQUIVO_ESTADO_ADMIN, lerSemente } from "./apoio/semente";
 
 // E2E-06 — Reabertura pelo Admin (registro do projeto, 7.3; CSU11 FA3; RF33, RNFs 33.5/33.6). Desktop.
-// A semente deixa uma aula Consolidada de hoje com A e B presentes e C ausente (é de
-// hoje porque só é aluno da aula quem estava matriculado na data dela, e a semente
-// matricula com a data do registro). O Admin reabre pela aba Aulas: a aula volta para
-// Em aberto, os registros continuam lá; ele corrige C e consolida de novo. A etiqueta
-// de pendente de fechamento (aula de data já ocorrida) tem prova no xUnit
-// RF35_FusoHorarioTests.AulaDeOntem_EhPendente e na tela em TagSituacaoAula.spec.
+// A semente deixa uma aula Consolidada de uma semana atrás com A e B presentes e C
+// ausente; os alunos entram com data de entrada anterior a ela (RF27). O Admin reabre pela
+// aba Aulas: a aula volta para Em aberto e, por ser de data já ocorrida, aparece como
+// pendente de fechamento (RNF 31.3); os registros continuam lá; ele corrige C e consolida
+// de novo.
 
 test.use({ storageState: ARQUIVO_ESTADO_ADMIN });
 
@@ -51,8 +50,8 @@ test("E2E-06 reabertura: Admin reabre aula consolidada, presenças preservadas, 
   await confirmacao.getByRole("button", { name: "Reabrir" }).click();
   await expect(page.getByText("Aula reaberta. A situação voltou para Em aberto.")).toBeVisible();
   await expect(linhaAula.getByTestId("tag-situacao")).toHaveText("Em aberto");
-  // Aula de hoje: Em aberto, sem pendência de fechamento.
-  await expect(linhaAula.getByTestId("tag-pendente")).toHaveCount(0);
+  // Aula de uma semana atrás: Em aberto e pendente de fechamento (RNF 31.3).
+  await expect(linhaAula.getByTestId("tag-pendente")).toBeVisible();
 
   // Chamada reaberta: A e B presentes, C ausente, ninguém "sem registro".
   await linhaAula.getByTestId("aula-chamada").click();

@@ -120,9 +120,18 @@ export async function criarAtribuicao(
   );
 }
 
-export async function matricular(api: APIRequestContext, departamentoId: number, pessoaId: number) {
+// RF27: a data de entrada (aaaa-mm-dd) é opcional e só vale para a gestão; sem ela, a
+// matrícula vale a partir do registro.
+export async function matricular(
+  api: APIRequestContext,
+  departamentoId: number,
+  pessoaId: number,
+  dataEntrada?: string,
+) {
   await corpoOk(
-    await api.post(`/api/departamentos/${departamentoId}/matriculas`, { data: { PessoaId: pessoaId } }),
+    await api.post(`/api/departamentos/${departamentoId}/matriculas`, {
+      data: dataEntrada ? { PessoaId: pessoaId, DataEntrada: dataEntrada } : { PessoaId: pessoaId },
+    }),
     `POST departamentos/${departamentoId}/matriculas`,
   );
 }
