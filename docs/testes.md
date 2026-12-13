@@ -2808,10 +2808,14 @@ botão na largura disponível, o ⋮ alinhado e sem rolagem lateral.
   `components/painel/TurmasComoAluno.vue`; cartões abaixo de 768 px, tabela no desktop). Com
   matrícula só em turma inativa, o bloco não aparece. O Painel do perfil Usuario não mudou. Se a
   lista da conta não carregar, o resto do painel continua.
+  *Superado em 12/12/2026 no Painel da gestão (entrega 6a): o bloco saiu, porque repete Minhas
+  Turmas. No Painel do Professor, o bloco fica até a entrega 6b.*
 - **(C2b) Aulas em aberto das minhas turmas (RF3, CSU04).** No Painel administrativo, a conta
   que também tem atribuição ativa vê, antes das tabelas, as aulas Em aberto das turmas ativas em
   que tem atribuição, com data, turma, matéria e "Fazer chamada". Os dados vêm das aulas que o
   painel já carrega, sem chamada nova à API. Sem atribuição, ou sem aula em aberto, nada aparece.
+  *Superado em 12/12/2026 (entrega 6a): o bloco virou "Suas chamadas pendentes", no início do Painel
+  da gestão, e as aulas vêm da rota própria do Painel (`GET /api/relatorios/ebd/painel-gestao`).*
 - **(C3) Filtro de situação em Minhas Turmas (RF5, CSU06).** A tela ganhou "Mostrar:" com
   Ativas, Inativas e Todas, no padrão de Turmas EBD e começando em Ativas. O filtro é feito na
   tela, vale para os cartões e para a tabela, e a API não mudou. Clicar de novo na opção marcada
@@ -3162,6 +3166,9 @@ e Sigilo:
   turma vê em Minhas Turmas a etiqueta da função e a etiqueta "Aluno", com os botões Abrir turma e
   Minha frequência, e vê a turma no Painel em "Turmas em que sou aluno(a)". Antes, a atribuição
   escondia a matrícula.
+  *Superado em parte em 12/12/2026 (entrega 6a): no Painel da gestão, o bloco "Turmas em que sou
+  aluno(a)" saiu; a turma continua em Minhas Turmas, com Minha frequência. No Painel do Professor,
+  até a entrega 6b.*
 - **(5) Matéria inativa (RF24, RF45).** Aula nova com matéria inativa é recusada e o seletor da
   aula nova lista só as matérias ativas. Na edição, a aula pode manter a matéria que já tem, mesmo
   inativa, que aparece no seletor com "(inativa)"; a troca só aceita matéria ativa. A aula antiga
@@ -3258,6 +3265,8 @@ Com cada correção retirada, algum caso novo reprova.
 - **T9 ✔** Paula Regina Lima, Professora da turma, matriculada como aluna: Minhas Turmas mostra
   as etiquetas Professor e Aluno, com Abrir turma e Minha frequência, no desktop e a 393 × 852; o
   Painel mostra a turma em "Turmas em que sou aluno(a)".
+  *Superado em parte em 12/12/2026 (entrega 6a): o bloco saiu do Painel da gestão; no do Professor,
+  até a entrega 6b.*
 - **T10 ✔** Matéria inativada: fora do seletor da Nova aula; na edição da aula antiga dessa
   matéria, aparece com "(inativa)".
 
@@ -3595,3 +3604,90 @@ no meio da operação e está provado pelo `PaginaMatriculasTurma.spec`.
 - `RF27-data-futura-bloqueada.png` (T3: calendário sem os dias depois de hoje)
 - `RNF-27.4-professor-sem-data.png` (T4: Matricular do Professor sem o campo)
 - `RF27-cartao-entrada-393.png` (T5: cartões com "Entrada em" a 393 × 852)
+
+## Ajustes antes da banca, sexto grupo de dezembro, entrega 6a: Painel da gestão com visão rápida, rota própria e resumo por turma (12/12/2026)
+
+**Escopo.** O texto do RF3, do CSU04 (descrição, passo 3, FA1 e FE1) e das RNFs 3.4 a 3.6 foi
+aprovado pelo autor antes do código e entra na monografia no fechamento. Sem migração de banco e sem
+mudar o texto do Termo de Uso e Sigilo. O Painel do Professor e o do aluno não mudaram nesta entrega.
+
+- **Rota própria, só de leitura (RF3, RNFs 3.4 a 3.6).** `GET /api/relatorios/ebd/painel-gestao`,
+  só para Admin, Pastor e Superintendente (os demais perfis recebem 403 com mensagem). Os números
+  por turma vêm dos mesmos cálculos dos relatórios (Frequência da turma, RF35; Acompanhamento, RF36;
+  Resumo do dia, RF38), nos últimos 90 dias e com os limiares padrão (75%, 50% e 3 faltas
+  seguidas). A resposta não traz nome de aluno. O Painel da gestão passou de uma carga com a lista
+  inteira de pessoas e as aulas de cada turma para uma requisição só.
+- **Painel da gestão, de cima para baixo (CSU04 passo 3 e FA1):**
+  - "Suas chamadas pendentes", só para quem também tem atribuição: as aulas Em aberto das turmas em
+    que a pessoa dá aula, com "Fazer chamada";
+  - Visão rápida: turmas ativas, alunos matriculados (cada pessoa conta uma vez), alunos em atenção
+    (pessoas, com os críticos) e aulas em aberto;
+  - faixa "N pendentes de fechamento", com "Ver quais" (turma, data e professor de cada aula, e o
+    link para a aba Aulas da turma com o filtro de pendentes);
+  - último dia com aulas Consolidadas, com os mesmos totais do Resumo do dia e o link para ele;
+  - Resumo por turma (últimos 90 dias): matrículas, frequência, em atenção e em aberto. O número de
+    "Em atenção" abre o Acompanhamento da turma com o mesmo período.
+- **No celular:** os cartões de turma mostram "Em atenção" como etiqueta ao lado do nome (vermelha
+  com críticos, âmbar sem críticos, neutra com "0 em atenção"); "Em aberto" só aparece quando há aula
+  em aberto; nas chamadas aparece só a etiqueta "Pendente"; a legenda é curta.
+- **Falha na carga (CSU04 FE1):** "Não foi possível carregar o painel. Use Recarregar." e nenhum
+  número parcial.
+- **Saíram do Painel da gestão:** "Pessoas cadastradas", "Total de aulas", os botões "Ir para",
+  "Últimas aulas" e "Turmas em que sou aluno(a)" (repete Minhas Turmas, que continua levando à
+  Minha frequência).
+- **Correções antes do commit.** A primeira rodada de testes manuais encontrou os botões de tipo
+  link como blocos verdes sem texto, a legenda por cima da última linha da tabela, textos com ponto
+  e vírgula e plural errado ("1 presentes"). A regra global do `style.css` que pinta os botões de
+  verde passou a excluir o botão de tipo link; a legenda ganhou margem própria; os textos e o
+  singular foram corrigidos. O E2E passou a conferir que os botões de tipo link têm texto e fundo
+  transparente; com a correção do CSS desfeita, o E2E-01 reprova.
+
+**Validação automatizada (12/12/2026):**
+
+- `dotnet build`: 0 avisos, 0 erros. `dotnet test`: **309 aprovados** (303 + 6):
+  `RF3_PainelGestaoTests` (6, novo): perfis de gestão com 200, Professor e Usuário com 403 e sem
+  login com 401; pessoas distintas, só turmas ativas e sem dados de outra igreja; em atenção contando
+  pessoas; números por turma iguais aos da Frequência, do Acompanhamento e do Resumo do dia no mesmo
+  período; aulas em aberto de todas as datas, pendentes e chamadas de quem dá aula; frequência e
+  último dia nulos sem aula Consolidada e resposta sem nomes de alunos.
+- `vue-tsc -b`: limpo.
+- `npm run test`: 51 arquivos, **311 casos** (303 + 8): `PainelGestao.spec` (11, novo); os casos da
+  gestão saíram do `PaginaPainel.spec` (11 para 8).
+- `npm run build`: ok.
+- `npm run test:e2e`: **26 aprovados** (12 `chromium` + 14 `mobile`). O E2E-01 e o E2E-M3 conferem os
+  botões de tipo link do Painel da gestão; o E2E-M3 espera os cartões do resumo por turma a 360 px.
+
+Com cada regra nova retirada, 26 no total (11 na API e 15 na tela), algum caso reprova.
+
+**Testes manuais (perfil `https` + `npm run dev`, Admin), executados pelo autor em 12/12/2026:**
+
+- **T1 ✔** Suas chamadas pendentes: as três aulas Em aberto da Adolescentes (06/12, 07/12 e 09/12),
+  porque o Admin é professor da turma.
+- **T2 ✔** Visão rápida: 8 turmas ativas, 26 alunos matriculados, 7 em atenção com 1 crítico e 4 aulas
+  em aberto.
+- **T3 ✔** Faixa "4 pendentes de fechamento": a lista mostra a Jovem em 15/11 e a Adolescentes em 06/12,
+  07/12 e 09/12; "Ver aulas da turma" abre a aba Aulas com o filtro de pendentes.
+- **T4 ✔** Último dia com aulas Consolidadas em 12/12/2026: 1 presente, 0 ausentes e 0 visitantes,
+  igual ao Resumo do dia.
+- **T5 ✔** Resumo por turma: Adolescentes com 20 matrículas, 70,4% e 6 em atenção; Jovem com 4
+  matrículas, 60% e 1 crítico. O número de "Em atenção" abriu o Acompanhamento da Adolescentes com
+  início em 13/09/2026 e o mesmo total de 6.
+- **T6 ✔** Contagem por pessoa: uma pessoa de outra turma foi matriculada numa segunda turma; "Alunos
+  matriculados" não mudou e as matrículas da turma subiram 1.
+- **T7 ✔** Celular (393 × 852): chamadas só com "Pendente"; etiqueta âmbar na Adolescentes, vermelha
+  na Jovem e neutra nas turmas sem alerta; legenda abaixo do último cartão.
+- **T8 ✔** Falha: com a API parada, "Não foi possível carregar o painel. Use Recarregar." e nenhum
+  número.
+- **T9 ✔** Perfil Professor: 403 na rota `painel-gestao`.
+
+**Prints (`docs/evidencias/`, 9 arquivos):**
+
+- `RF3-painel-gestao-visao-rapida.png` (T2)
+- `RF3-painel-gestao-pendentes.png` (T3: faixa e lista das pendentes)
+- `RF3-painel-gestao-resumo-turmas.png` (T5)
+- `RF3-painel-gestao-link-acompanhamento.png` (T5: Acompanhamento aberto com o mesmo período)
+- `RF3-painel-gestao-chamadas-pendentes-393.png` (T1 e T7: chamadas no celular)
+- `RF3-painel-gestao-celular-393.png` (T7: tela inteira no celular)
+- `RF3-painel-gestao-etiqueta-atencao-393.png` (T7: etiquetas de atenção)
+- `RF3-painel-gestao-falha.png` (T8)
+- `RNF-3.4-painel-gestao-403-professor.png` (T9)
