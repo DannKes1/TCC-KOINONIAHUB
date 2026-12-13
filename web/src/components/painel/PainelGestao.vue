@@ -394,11 +394,6 @@ defineExpose({ carregar });
   color: var(--p-amber-800, #92400e);
 }
 
-.painel-link {
-  padding: 0;
-  min-height: 44px;
-}
-
 /* Celular (opção 2): rótulos em letra normal, mais legíveis que a caixa alta cinza. */
 .painel-rotulo-compacto {
   text-transform: none;
@@ -424,7 +419,6 @@ defineExpose({ carregar });
 
 .painel-faixa-pendentes .painel-link-ambar {
   color: #92400e;
-  text-decoration: underline;
 }
 
 .painel-etiqueta-toque {

@@ -295,6 +295,15 @@ body {
   border-color: var(--ipb-verde-claro) !important;
 }
 
+/* Links dos Painéis (Grupo 6b): todos sublinhados, com a mesma aparência, e com área de
+   toque de 44 px. Antes só o "Ver quais" do Painel da gestão era sublinhado. */
+.p-button.p-button-link.painel-link {
+  padding: 0;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .p-tabview-nav-link.p-tabview-nav-link-active,
 .p-tab.p-tab-active {
   color: var(--ipb-verde) !important;
