@@ -18,6 +18,7 @@ import Column from "primevue/column";
 import Tag from "primevue/tag";
 import ProgressBar from "primevue/progressbar";
 
+import { formatarFrequencia, frequenciaDaTurma } from "../../../aplicacao/dominio/painelAluno";
 import {
   obterMinhaFrequencia,
   type MinhaFrequenciaTurmaVM,
@@ -52,6 +53,12 @@ const aulasComChamada = computed(() => {
 });
 
 const percentual = computed(() => Number(dados.value?.percentualPresenca ?? 0));
+
+// Grupo 6c: o mesmo texto do Painel do aluno, com o traço quando ainda não há aula com a
+// chamada fechada (antes aparecia 0.00%).
+const percentualTexto = computed(() =>
+  formatarFrequencia(dados.value ? frequenciaDaTurma(dados.value) : null),
+);
 
 /** Verde a partir de 75%, alerta entre 50% e 75%, vermelho abaixo disso. */
 const tomPresenca = computed<"padrao" | "sucesso" | "alerta" | "perigo">(() => {
@@ -117,7 +124,7 @@ onMounted(carregar);
         <div class="grade-indicadores">
           <CardIndicador
             rotulo="% Presença"
-            :valor="`${percentual.toFixed(2)}%`"
+            :valor="percentualTexto"
             icone="pi pi-chart-line"
             :tom="tomPresenca"
           />
@@ -151,7 +158,7 @@ onMounted(carregar);
               :value="percentual"
               :showValue="false"
             />
-            <span class="valor-progresso">{{ percentual.toFixed(2) }}%</span>
+            <span class="valor-progresso">{{ percentualTexto }}</span>
           </div>
           <p class="legenda">
             {{ dados.presentes }} presença(s) em {{ aulasComChamada }} aula(s)

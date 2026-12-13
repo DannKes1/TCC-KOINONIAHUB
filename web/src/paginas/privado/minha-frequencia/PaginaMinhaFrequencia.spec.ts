@@ -105,3 +105,32 @@ describe("PaginaMinhaFrequencia — sem \"Não registrado\" (quarto grupo)", () 
     wrapper.unmount();
   });
 });
+
+// Grupo 6c: o percentual tem o mesmo texto do Painel do aluno (vírgula, até duas casas) e o
+// traço quando o aluno ainda não tem aula com a chamada fechada.
+describe("PaginaMinhaFrequencia — percentual (Grupo 6c)", () => {
+  it("sem aula com a chamada fechada, o card mostra o traço e não 0%", async () => {
+    const { wrapper } = await montar("/departamentos/7/minha-frequencia");
+
+    const card = wrapper.findAll(".card-indicador").find((c) => c.text().includes("% Presença"))!;
+    expect(card.text()).toContain("—");
+    expect(wrapper.text()).not.toContain("0.00%");
+    expect(wrapper.text()).not.toContain("0%");
+    wrapper.unmount();
+  });
+
+  it("com aulas, o percentual vem com vírgula, igual ao Painel", async () => {
+    vi.mocked(obterMinhaFrequencia).mockResolvedValueOnce({
+      departamentoId: 7, nomeDepartamento: "Jovens",
+      dataInicio: "2026-08-16T15:00:00Z", dataFim: "2026-11-14T15:00:00Z",
+      totalAulas: 3, presentes: 2, ausentesMarcados: 1, naoRegistrado: 0, percentualPresenca: 66.67,
+      aulas: [], aulasPendentes: [],
+    } as any);
+    const { wrapper } = await montar("/departamentos/7/minha-frequencia");
+
+    const card = wrapper.findAll(".card-indicador").find((c) => c.text().includes("% Presença"))!;
+    expect(card.text()).toContain("66,67%");
+    expect(wrapper.text()).not.toContain("66.67%");
+    wrapper.unmount();
+  });
+});
