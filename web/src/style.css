@@ -280,16 +280,17 @@ body {
   color: var(--ipb-verde-escuro) !important;
 }
 
+/* O botão de tipo link (Painel da gestão, Grupo 6a) fica fora: sem fundo, só o texto. */
 .p-button:not(.p-button-secondary):not(.p-button-danger):not(
     .p-button-info
-  ):not(.p-button-text):not(.p-button-outlined) {
+  ):not(.p-button-text):not(.p-button-outlined):not(.p-button-link) {
   background: var(--ipb-verde) !important;
   border-color: var(--ipb-verde) !important;
 }
 
 .p-button:not(.p-button-secondary):not(.p-button-danger):not(
     .p-button-info
-  ):not(.p-button-text):not(.p-button-outlined):hover {
+  ):not(.p-button-text):not(.p-button-outlined):not(.p-button-link):hover {
   background: var(--ipb-verde-claro) !important;
   border-color: var(--ipb-verde-claro) !important;
 }

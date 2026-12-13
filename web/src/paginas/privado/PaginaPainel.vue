@@ -17,12 +17,12 @@ import Tag from "primevue/tag";
 import TagSituacaoAula from "../../components/ui/TagSituacaoAula.vue";
 import CartaoItem from "../../components/ui/CartaoItem.vue";
 import TurmasComoAluno from "../../components/painel/TurmasComoAluno.vue";
-import { ehVinculoAluno, temMatricula } from "../../aplicacao/dominio/vinculoTurma";
+import PainelGestao from "../../components/painel/PainelGestao.vue";
+import { temMatricula } from "../../aplicacao/dominio/vinculoTurma";
 import { usarTelaCompacta } from "../../aplicacao/composables/usarTelaCompacta";
 import { usarMostrarMais } from "../../aplicacao/composables/usarMostrarMais";
 
 import { listarDepartamentos } from "../../aplicacao/servicos/departamentosServico";
-import { listarPessoas } from "../../aplicacao/servicos/pessoasServico";
 import { listarAulasPorDepartamento } from "../../aplicacao/servicos/aulasServico";
 import { listarHistoricoPresencasDaPessoa } from "../../aplicacao/servicos/presencasPessoaServico";
 import {
@@ -32,7 +32,6 @@ import {
 
 import type {
   DepartamentoVM,
-  PessoaVM,
   AulaVM,
   HistoricoPresencaPessoaVM,
 } from "../../aplicacao/modelos/dtos";
@@ -74,7 +73,6 @@ const isAdministrativo = computed(() =>
 
 const isProfessor = computed(() => perfilLower.value === "professor");
 
-const pessoas = ref<PessoaVM[]>([]);
 const departamentos = ref<DepartamentoVM[]>([]);
 const aulasRecentes = ref<AulaComTurmaVM[]>([]);
 const resumoTurmas = ref<ResumoTurmaVM[]>([]);
@@ -84,18 +82,6 @@ const historicoPresencas = ref<HistoricoPresencaPessoaVM[]>([]);
 // "Minhas turmas"; nos Painéis administrativo e do Professor, só a base dos blocos dos
 // ajustes C2 e C2b.
 const minhasTurmas = ref<MinhaTurmaVM[]>([]);
-
-function abrirPessoas() {
-  void router.push("/pessoas");
-}
-
-function abrirTurmas() {
-  void router.push("/departamentos");
-}
-
-function abrirRelatorios() {
-  void router.push("/relatorios/ebd");
-}
 
 // Página da Turma (RF20); sem aba na URL, abre Aulas.
 function abrirAulasDaTurma(departamentoId: number) {
@@ -145,23 +131,6 @@ const turmasEbdAtivas = computed(() =>
   departamentos.value.filter((dep) => Boolean(dep.ativo)),
 );
 
-const totalPessoas = computed(() => pessoas.value.length);
-const totalTurmasAtivas = computed(() => turmasEbdAtivas.value.length);
-
-const totalAulas = computed(() =>
-  resumoTurmas.value.reduce((acc, item) => acc + item.totalAulas, 0),
-);
-
-const totalAulasAbertas = computed(() =>
-  resumoTurmas.value.reduce((acc, item) => acc + item.aulasAbertas, 0),
-);
-
-const ultimasAulasOrdenadas = computed(() =>
-  [...aulasRecentes.value]
-    .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime())
-    .slice(0, 8),
-);
-
 const resumoTurmasOrdenado = computed(() =>
   [...resumoTurmas.value].sort((a, b) =>
     a.nomeDepartamento.localeCompare(b.nomeDepartamento, "pt-BR"),
@@ -181,20 +150,6 @@ const aulasAbertasDoProfessor = computed(() =>
 const turmasComoAluno = computed(() =>
   minhasTurmas.value.filter((t) => temMatricula(t) && t.ativo),
 );
-
-// Ajuste C2b: no Painel administrativo, as aulas Em aberto das turmas em que a conta tem
-// atribuição (vínculo diferente de Aluno), com a mesma ação do Painel do Professor. Usa as
-// aulas que o painel já carregou (turmas ativas), sem chamada nova à API.
-const aulasAbertasDasMinhasTurmas = computed(() => {
-  const turmasQueOpero = new Set(
-    minhasTurmas.value
-      .filter((t) => !ehVinculoAluno(t))
-      .map((t) => t.departamentoId),
-  );
-  return aulasAbertasDoProfessor.value.filter((a) =>
-    turmasQueOpero.has(a.departamentoId),
-  );
-});
 
 // Corretiva G6: mesma base da lista "Minhas turmas" e dos cartões de aulas (turmas ativas);
 // antes contava também as turmas inativas em que o professor ainda tinha atribuição.
@@ -296,16 +251,6 @@ async function carregarTurmasDaConta() {
   if (minha === sequenciaMinhasTurmas) minhasTurmas.value = turmas;
 }
 
-async function carregarPainelAdministrativo() {
-  await Promise.all([
-    run(async () => {
-      pessoas.value = await listarPessoas();
-      await carregarDadosTurmas();
-    }, "Não foi possível carregar o painel."),
-    carregarTurmasDaConta(),
-  ]);
-}
-
 async function carregarPainelProfessor() {
   await Promise.all([
     run(async () => {
@@ -336,9 +281,9 @@ async function carregarPainelUsuario() {
 }
 
 async function carregarPainel() {
-  if (isAdministrativo.value) {
-    await carregarPainelAdministrativo();
-  } else if (isProfessor.value) {
+  // Grupo 6a: o Painel da gestão é o componente PainelGestao, que carrega a própria rota.
+  if (isAdministrativo.value) return;
+  if (isProfessor.value) {
     await carregarPainelProfessor();
   } else {
     await carregarPainelUsuario();
@@ -350,196 +295,9 @@ onMounted(carregarPainel);
 
 <template>
   <div class="page-container">
+    <!-- RF3 / CSU04 (Grupo 6a): visão de gestão numa única leitura (PainelGestao). -->
     <template v-if="isAdministrativo">
-      <PageHeader
-        titulo="Painel"
-        subtitulo="Visão geral do sistema Koinonia Hub"
-      >
-        <template #acoes>
-          <Button
-            label="Recarregar"
-            icon="pi pi-refresh"
-            severity="secondary"
-            :loading="carregando"
-            @click="carregarPainel"
-          />
-        </template>
-      </PageHeader>
-
-      <InlineMessage :texto="erro" tipo="erro" />
-
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-card-label">Pessoas cadastradas</div>
-          <div class="stat-card-valor">{{ totalPessoas }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-card-label">Turmas EBD ativas</div>
-          <div class="stat-card-valor">{{ totalTurmasAtivas }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-card-label">Total de aulas</div>
-          <div class="stat-card-valor">{{ totalAulas }}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-card-label">Aulas em aberto</div>
-          <div class="stat-card-valor">{{ totalAulasAbertas }}</div>
-        </div>
-      </div>
-
-      <div class="acoes-grid">
-        <Button
-          label="Ir para Pessoas"
-          icon="pi pi-users"
-          severity="secondary"
-          @click="abrirPessoas"
-        />
-        <Button
-          label="Ir para Turmas"
-          icon="pi pi-sitemap"
-          severity="secondary"
-          @click="abrirTurmas"
-        />
-        <Button
-          label="Ir para Relatórios"
-          icon="pi pi-chart-bar"
-          severity="secondary"
-          @click="abrirRelatorios"
-        />
-      </div>
-
-      <LoadingOverlay :loading="carregando" texto="Carregando painel...">
-        <!-- Ajuste C2b: o bloco da própria conta fica sob o overlay junto com as tabelas,
-             para não ficar clicável com os dados da carga anterior durante o Recarregar. -->
-        <div class="page-container">
-          <div
-            v-if="aulasAbertasDasMinhasTurmas.length > 0"
-            class="card-tabela"
-            data-testid="painel-gestao-minhas-aulas-abertas"
-          >
-            <div class="card-tabela-titulo">Aulas em aberto das minhas turmas</div>
-
-            <div v-if="compacta" class="lista-cartoes">
-              <CartaoItem
-                v-for="aula in aulasAbertasDasMinhasTurmas"
-                :key="aula.id"
-                :titulo="formatarData(aula.data)"
-                :destaque="aula.pendenteFechamento"
-                data-testid="painel-gestao-minha-aula-aberta"
-              >
-                <template #chips>
-                  <TagSituacaoAula
-                    :situacao="aula.situacao"
-                    :pendenteFechamento="aula.pendenteFechamento"
-                  />
-                </template>
-                <template #meta>
-                  {{ aula.nomeDepartamento }} · {{ aula.nomeMateria }}
-                </template>
-                <template #acoes>
-                  <Button
-                    label="Fazer chamada"
-                    icon="pi pi-clipboard"
-                    class="acao-principal"
-                    data-testid="painel-gestao-fazer-chamada"
-                    @click="abrirChamada(aula.id)"
-                  />
-                </template>
-              </CartaoItem>
-            </div>
-
-            <DataTable
-              v-else
-              :value="aulasAbertasDasMinhasTurmas"
-              :rows="10"
-              :paginator="aulasAbertasDasMinhasTurmas.length > 10"
-              dataKey="id"
-              responsiveLayout="scroll"
-            >
-              <Column header="Data" style="width: 120px">
-                <template #body="{ data }">
-                  {{ formatarData(data.data) }}
-                </template>
-              </Column>
-              <Column field="nomeDepartamento" header="Turma" />
-              <Column field="nomeMateria" header="Matéria" />
-              <Column header="Ação" style="width: 170px">
-                <template #body="{ data }">
-                  <Button
-                    label="Fazer chamada"
-                    icon="pi pi-clipboard"
-                    size="small"
-                    data-testid="painel-gestao-fazer-chamada"
-                    @click="abrirChamada(data.id)"
-                  />
-                </template>
-              </Column>
-            </DataTable>
-          </div>
-
-          <div class="painel-grade-tabelas" data-testid="painel-gestao-tabelas">
-            <div class="card-tabela">
-              <div class="card-tabela-titulo">Últimas aulas</div>
-
-              <DataTable
-                :value="ultimasAulasOrdenadas"
-                :rows="8"
-                dataKey="id"
-                responsiveLayout="scroll"
-              >
-                <template #empty>
-                  <div style="padding: 14px; opacity: 0.7">Nenhuma aula encontrada nas turmas ativas.</div>
-                </template>
-                <Column header="Data" style="width: 120px">
-                  <template #body="{ data }">
-                    {{ formatarData(data.data) }}
-                  </template>
-                </Column>
-                <Column field="nomeDepartamento" header="Turma" />
-                <Column field="nomeMateria" header="Matéria" />
-                <Column field="nomeProfessor" header="Professor" />
-                <Column header="Situação" style="width: 200px">
-                  <template #body="{ data }">
-                    <TagSituacaoAula
-                      :situacao="data.situacao"
-                      :pendenteFechamento="data.pendenteFechamento"
-                    />
-                  </template>
-                </Column>
-              </DataTable>
-            </div>
-
-            <div class="card-tabela">
-              <div class="card-tabela-titulo">Resumo por turma</div>
-
-              <DataTable
-                :value="resumoTurmasOrdenado"
-                :rows="10"
-                dataKey="departamentoId"
-                responsiveLayout="scroll"
-              >
-                <template #empty>
-                  <div style="padding: 14px; opacity: 0.7">Nenhuma turma EBD ativa encontrada.</div>
-                </template>
-                <Column field="nomeDepartamento" header="Turma" />
-                <Column field="totalAulas" header="Aulas" style="width: 90px" />
-                <Column
-                  field="aulasAbertas"
-                  header="Abertas"
-                  style="width: 100px"
-                />
-                <Column header="Última aula" style="width: 130px">
-                  <template #body="{ data }">
-                    {{ formatarData(data.ultimaAulaData) }}
-                  </template>
-                </Column>
-              </DataTable>
-            </div>
-          </div>
-        </div>
-      </LoadingOverlay>
-
-      <TurmasComoAluno v-if="turmasComoAluno.length > 0" :turmas="turmasComoAluno" />
+      <PainelGestao />
     </template>
 
     <template v-else-if="isProfessor">
@@ -938,25 +696,3 @@ onMounted(carregarPainel);
     </template>
   </div>
 </template>
-
-<style scoped>
-/* Entrega G: as duas tabelas do painel de gestão lado a lado no desktop e uma
-   abaixo da outra até 768 px. minmax(0, …) deixa a coluna encolher abaixo da largura
-   da tabela, que então rola dentro do próprio cartão (nunca a página). */
-.painel-grade-tabelas {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.painel-grade-tabelas > .card-tabela {
-  min-width: 0;
-}
-
-@media (max-width: 768px) {
-  .painel-grade-tabelas {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-</style>

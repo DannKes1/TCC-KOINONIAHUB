@@ -192,3 +192,109 @@ export async function obterResumoDia(dataIso: string): Promise<ResumoDiaVM> {
     ),
   };
 }
+
+// RF3 / RNFs 3.4 a 3.6: visão de gestão do Painel numa única leitura. Só contagens; os
+// nomes dos alunos ficam no Acompanhamento (RF36). Período e limiares vêm da API e vão
+// nos links para os relatórios, para os números baterem.
+export type PainelGestaoTurmaVM = {
+  departamentoId: number;
+  nome: string;
+  matriculas: number;
+  aulasConsolidadas: number;
+  // null quando a turma não teve aula Consolidada no período ("—" na tela).
+  frequencia: number | null;
+  emAtencao: number;
+  criticos: number;
+  aulasEmAberto: number;
+  aulasPendentesFechamento: number;
+};
+
+export type PainelGestaoChamadaVM = {
+  aulaId: number;
+  data: string;
+  departamentoId: number;
+  departamento: string;
+  materia: string;
+  pendenteFechamento: boolean;
+};
+
+export type PainelGestaoVM = {
+  dataInicio: string;
+  dataFim: string;
+  limiarAtencao: number;
+  limiarCritico: number;
+  faltasConsecutivasCritico: number;
+  turmasAtivas: number;
+  alunosMatriculados: number;
+  alunosEmAtencao: number;
+  alunosCriticos: number;
+  aulasEmAberto: number;
+  aulasPendentesFechamento: number;
+  aulasPendentes: AulaResumidaVM[];
+  ultimoDia: {
+    data: string;
+    presentes: number;
+    ausentes: number;
+    visitantes: number;
+    turmasEmAberto: number;
+  } | null;
+  chamadasPendentes: PainelGestaoChamadaVM[];
+  turmas: PainelGestaoTurmaVM[];
+};
+
+const numero = (v: unknown) => Number(v ?? 0);
+
+export async function obterPainelGestao(): Promise<PainelGestaoVM> {
+  const resposta = await clienteHttp.get(`/api/relatorios/ebd/painel-gestao`);
+  const b: any = resposta.data ?? {};
+  const ultimo = b.ultimoDia ?? b.UltimoDia ?? null;
+  const turmas = Array.isArray(b.turmas ?? b.Turmas) ? (b.turmas ?? b.Turmas) : [];
+  const chamadas = Array.isArray(b.chamadasPendentes ?? b.ChamadasPendentes)
+    ? (b.chamadasPendentes ?? b.ChamadasPendentes)
+    : [];
+  return {
+    dataInicio: String(b.dataInicio ?? b.DataInicio ?? ""),
+    dataFim: String(b.dataFim ?? b.DataFim ?? ""),
+    limiarAtencao: numero(b.limiarAtencao ?? b.LimiarAtencao),
+    limiarCritico: numero(b.limiarCritico ?? b.LimiarCritico),
+    faltasConsecutivasCritico: numero(b.faltasConsecutivasCritico ?? b.FaltasConsecutivasCritico),
+    turmasAtivas: numero(b.turmasAtivas ?? b.TurmasAtivas),
+    alunosMatriculados: numero(b.alunosMatriculados ?? b.AlunosMatriculados),
+    alunosEmAtencao: numero(b.alunosEmAtencao ?? b.AlunosEmAtencao),
+    alunosCriticos: numero(b.alunosCriticos ?? b.AlunosCriticos),
+    aulasEmAberto: numero(b.aulasEmAberto ?? b.AulasEmAberto),
+    aulasPendentesFechamento: numero(b.aulasPendentesFechamento ?? b.AulasPendentesFechamento),
+    aulasPendentes: normalizarListaAulasResumidas(b.aulasPendentes ?? b.AulasPendentes),
+    ultimoDia: ultimo
+      ? {
+          data: String(ultimo.data ?? ultimo.Data ?? ""),
+          presentes: numero(ultimo.presentes ?? ultimo.Presentes),
+          ausentes: numero(ultimo.ausentes ?? ultimo.Ausentes),
+          visitantes: numero(ultimo.visitantes ?? ultimo.Visitantes),
+          turmasEmAberto: numero(ultimo.turmasEmAberto ?? ultimo.TurmasEmAberto),
+        }
+      : null,
+    chamadasPendentes: chamadas.map((c: any) => ({
+      aulaId: numero(c.aulaId ?? c.AulaId),
+      data: String(c.data ?? c.Data ?? ""),
+      departamentoId: numero(c.departamentoId ?? c.DepartamentoId),
+      departamento: String(c.departamento ?? c.Departamento ?? ""),
+      materia: String(c.materia ?? c.Materia ?? ""),
+      pendenteFechamento: Boolean(c.pendenteFechamento ?? c.PendenteFechamento ?? false),
+    })),
+    turmas: turmas.map((t: any) => {
+      const frequencia = t.frequencia ?? t.Frequencia;
+      return {
+        departamentoId: numero(t.departamentoId ?? t.DepartamentoId),
+        nome: String(t.nome ?? t.Nome ?? ""),
+        matriculas: numero(t.matriculas ?? t.Matriculas),
+        aulasConsolidadas: numero(t.aulasConsolidadas ?? t.AulasConsolidadas),
+        frequencia: frequencia === null || frequencia === undefined ? null : Number(frequencia),
+        emAtencao: numero(t.emAtencao ?? t.EmAtencao),
+        criticos: numero(t.criticos ?? t.Criticos),
+        aulasEmAberto: numero(t.aulasEmAberto ?? t.AulasEmAberto),
+        aulasPendentesFechamento: numero(t.aulasPendentesFechamento ?? t.AulasPendentesFechamento),
+      };
+    }),
+  };
+}

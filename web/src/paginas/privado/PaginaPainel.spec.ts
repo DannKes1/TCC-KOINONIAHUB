@@ -11,12 +11,10 @@ import { listarAulasPorDepartamento } from "../../aplicacao/servicos/aulasServic
 import { listarMinhasTurmas, type MinhaTurmaVM } from "../../aplicacao/servicos/meusDadosServico";
 import type { AulaVM } from "../../aplicacao/modelos/dtos";
 
-// Ajustes C2 e C2b (RF3: o Painel segue o perfil). C2: nos Painéis administrativo e do
-// Professor, a conta que também é aluno(a) vê no fim "Turmas em que sou aluno(a)", com
-// "Minha frequência", só para as turmas ativas. C2b: no Painel administrativo, a conta com
-// atribuição vê, antes das tabelas, "Aulas em aberto das minhas turmas", feito das aulas
-// que o painel já carrega.
-// Se a carga das turmas da conta falhar, o resto do painel continua. Serviços simulados.
+// Ajuste C2 (RF3: o Painel segue o perfil): no Painel do Professor, a conta que também é
+// aluno(a) vê no fim "Turmas em que sou aluno(a)", com "Minha frequência", só para as turmas
+// ativas. Desde o Grupo 6a, o Painel da gestão é o componente PainelGestao (rota própria,
+// spec próprio); aqui só se confere que o perfil de gestão o recebe. Serviços simulados.
 const compacta = ref(true);
 vi.mock("../../aplicacao/composables/usarTelaCompacta", () => ({
   usarTelaCompacta: () => compacta,
@@ -43,6 +41,26 @@ vi.mock("../../aplicacao/servicos/aulasServico", () => ({
 
 vi.mock("../../aplicacao/servicos/meusDadosServico", () => ({
   listarMinhasTurmas: vi.fn(),
+}));
+
+vi.mock("../../aplicacao/servicos/relatoriosServico", () => ({
+  obterPainelGestao: vi.fn(async () => ({
+    dataInicio: "2026-09-13",
+    dataFim: "2026-12-12",
+    limiarAtencao: 75,
+    limiarCritico: 50,
+    faltasConsecutivasCritico: 3,
+    turmasAtivas: 2,
+    alunosMatriculados: 30,
+    alunosEmAtencao: 0,
+    alunosCriticos: 0,
+    aulasEmAberto: 0,
+    aulasPendentesFechamento: 0,
+    aulasPendentes: [],
+    ultimoDia: null,
+    chamadasPendentes: [],
+    turmas: [],
+  })),
 }));
 
 function aula(id: number, departamentoId: number, situacao: AulaVM["situacao"]): AulaVM {
@@ -112,12 +130,7 @@ async function montar(perfil: string, turmasDaConta: MinhaTurmaVM[] | Error) {
   return { wrapper, router };
 }
 
-// O bloco b vem depois do bloco a no documento.
-function vemDepois(a: Element, b: Element) {
-  return Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-}
-
-describe("PaginaPainel — blocos da própria conta (ajustes C2 e C2b)", () => {
+describe("PaginaPainel — painel por perfil e bloco da própria conta (ajuste C2)", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = "";
@@ -125,23 +138,13 @@ describe("PaginaPainel — blocos da própria conta (ajustes C2 e C2b)", () => {
     vi.mocked(listarAulasPorDepartamento).mockImplementation(async (id: number) => aulasPorTurma[id] ?? []);
   });
 
-  it("Admin matriculado(a) vê no fim Turmas em que sou aluno(a), só com as turmas ativas", async () => {
-    const { wrapper, router } = await montar("Admin", [
-      turma(7, "Jovens", "Aluno"),
-      turma(9, "Turma antiga", "Aluno", false),
-    ]);
+  it("o perfil de gestão recebe o Painel da gestão, sem Turmas em que sou aluno(a) (Grupo 6a)", async () => {
+    const { wrapper } = await montar("Admin", [turma(7, "Jovens", "Aluno")]);
 
-    const bloco = wrapper.get('[data-testid="painel-turmas-como-aluno"]');
-    expect(bloco.text()).toContain("Turmas em que sou aluno(a)");
-    expect(vemDepois(wrapper.get('[data-testid="painel-gestao-tabelas"]').element, bloco.element)).toBe(true);
-
-    const cartoes = bloco.findAll('[data-testid="painel-turma-como-aluno"]');
-    expect(cartoes.map((c) => c.find(".cartao-item-titulo").text())).toEqual(["Jovens"]);
-    expect(bloco.text()).not.toContain("Turma antiga");
-
-    await bloco.get('[data-testid="painel-minha-frequencia"]').trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/departamentos/7/minha-frequencia");
+    expect(wrapper.find('[data-testid="painel-gestao"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(false);
+    expect(listarMinhasTurmas).not.toHaveBeenCalled();
+    expect(listarAulasPorDepartamento).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
@@ -156,7 +159,7 @@ describe("PaginaPainel — blocos da própria conta (ajustes C2 e C2b)", () => {
     const bloco = wrapper.get('[data-testid="painel-turmas-como-aluno"]');
     const cartoesDoPainel = wrapper.findAll(".card-tabela");
     expect(cartoesDoPainel[cartoesDoPainel.length - 1]!.element).toBe(bloco.element);
-    expect(wrapper.find('[data-testid="painel-gestao-minhas-aulas-abertas"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="painel-gestao"]').exists()).toBe(false);
 
     const linhas = bloco.findAll("tbody tr");
     expect(linhas).toHaveLength(1);
@@ -188,63 +191,21 @@ describe("PaginaPainel — blocos da própria conta (ajustes C2 e C2b)", () => {
     wrapper.unmount();
   });
 
-  it("sem matrícula em turma ativa, o bloco não aparece (sem turmas, só atribuição ou só turma inativa)", async () => {
-    const admin = await montar("Admin", []);
-    expect(admin.wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(false);
-    expect(admin.wrapper.find('[data-testid="painel-gestao-minhas-aulas-abertas"]').exists()).toBe(false);
-    admin.wrapper.unmount();
-
+  it("sem matrícula em turma ativa, o bloco não aparece no Painel do Professor (só atribuição ou só turma inativa)", async () => {
     const professor = await montar("Professor", [turma(8, "Adultos", "Professor")]);
     expect(professor.wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(false);
     professor.wrapper.unmount();
 
-    for (const perfil of ["Admin", "Professor"]) {
-      const soInativa = await montar(perfil, [turma(9, "Turma antiga", "Aluno", false)]);
-      expect(soInativa.wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(false);
-      soInativa.wrapper.unmount();
-    }
+    const soInativa = await montar("Professor", [turma(9, "Turma antiga", "Aluno", false)]);
+    expect(soInativa.wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(false);
+    soInativa.wrapper.unmount();
   });
 
-  it("Admin com atribuição vê, antes das tabelas, só as aulas Em aberto das turmas dele, com Fazer chamada", async () => {
-    compacta.value = false;
-    const { wrapper, router } = await montar("Admin", [turma(7, "Jovens", "Professor")]);
-
-    const bloco = wrapper.get('[data-testid="painel-gestao-minhas-aulas-abertas"]');
-    expect(bloco.text()).toContain("Aulas em aberto das minhas turmas");
-    expect(vemDepois(bloco.element, wrapper.get('[data-testid="painel-gestao-tabelas"]').element)).toBe(true);
-
-    // Só a aula 21: a 22 é Consolidada e a 31 é de uma turma sem atribuição da conta.
-    const linhas = bloco.findAll("tbody tr");
-    expect(linhas).toHaveLength(1);
-    expect(linhas[0]!.text()).toContain("Jovens");
-    expect(linhas[0]!.text()).toContain("Matéria 7");
-
-    await bloco.get('[data-testid="painel-gestao-fazer-chamada"]').trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/aulas/21/chamada");
-    expect(wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(false);
-    wrapper.unmount();
-  });
-
-  it("no celular, Aulas em aberto das minhas turmas vem em cartões, com Fazer chamada", async () => {
-    const { wrapper, router } = await montar("Admin", [turma(7, "Jovens", "Professor")]);
-
-    const cartoes = wrapper.findAll('[data-testid="painel-gestao-minha-aula-aberta"]');
-    expect(cartoes).toHaveLength(1);
-    expect(cartoes[0]!.text()).toContain("Jovens · Matéria 7");
-    expect(wrapper.find('[data-testid="painel-gestao-minhas-aulas-abertas"] table').exists()).toBe(false);
-
-    await cartoes[0]!.get('[data-testid="painel-gestao-fazer-chamada"]').trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/aulas/21/chamada");
-    wrapper.unmount();
-  });
-
-  it("o Painel do usuário não ganha os blocos novos (RF3: os painéis não se misturam)", async () => {
+  it("o Painel do usuário não ganha os blocos dos outros painéis (RF3: os painéis não se misturam)", async () => {
     const { wrapper } = await montar("Usuario", [turma(7, "Jovens", "Aluno")]);
 
     expect(wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="painel-gestao-minhas-aulas-abertas"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="painel-gestao"]').exists()).toBe(false);
     expect(wrapper.get('[data-testid="painel-aluno-turmas-cartoes"]').text()).toContain("Jovens");
     wrapper.unmount();
   });
@@ -260,7 +221,7 @@ describe("PaginaPainel — blocos da própria conta (ajustes C2 e C2b)", () => {
   });
 
   it("depois de um Recarregar, a resposta antiga das turmas da conta é descartada", async () => {
-    const { wrapper } = await montar("Admin", []);
+    const { wrapper } = await montar("Professor", []);
     const recarregar = () =>
       wrapper.findAll("button").find((b) => b.text().includes("Recarregar"))!.trigger("click");
 
@@ -282,22 +243,13 @@ describe("PaginaPainel — blocos da própria conta (ajustes C2 e C2b)", () => {
     wrapper.unmount();
   });
 
-  it("Admin sem atribuição não vê Aulas em aberto das minhas turmas, mesmo com aula em aberto na turma em que é aluno(a)", async () => {
-    const { wrapper } = await montar("Admin", [turma(7, "Jovens", "Aluno")]);
+  it("se a carga das turmas da conta falha, o resto do Painel do Professor aparece, sem erro e sem o bloco", async () => {
+    const { wrapper } = await montar("Professor", new Error("falha de rede"));
 
-    expect(wrapper.find('[data-testid="painel-gestao-minhas-aulas-abertas"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(true);
-    wrapper.unmount();
-  });
-
-  it("se a carga das turmas da conta falha, o resto do painel aparece, sem erro e sem os blocos", async () => {
-    const { wrapper } = await montar("Admin", new Error("falha de rede"));
-
-    expect(wrapper.text()).toContain("Turmas EBD ativas");
-    expect(wrapper.find('[data-testid="painel-gestao-tabelas"]').text()).toContain("Jovens");
+    expect(wrapper.text()).toContain("Aulas em aberto");
+    expect(wrapper.text()).toContain("Jovens");
     expect(wrapper.text()).not.toContain("Não foi possível carregar o painel.");
     expect(wrapper.find('[data-testid="painel-turmas-como-aluno"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="painel-gestao-minhas-aulas-abertas"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });
