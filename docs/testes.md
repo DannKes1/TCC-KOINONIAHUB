@@ -2809,7 +2809,7 @@ botão na largura disponível, o ⋮ alinhado e sem rolagem lateral.
   matrícula só em turma inativa, o bloco não aparece. O Painel do perfil Usuario não mudou. Se a
   lista da conta não carregar, o resto do painel continua.
   *Superado em 12/12/2026 no Painel da gestão (entrega 6a): o bloco saiu, porque repete Minhas
-  Turmas. No Painel do Professor, o bloco fica até a entrega 6b.*
+  Turmas. No Painel do Professor, o bloco saiu em 13/12/2026 (entrega 6b).*
 - **(C2b) Aulas em aberto das minhas turmas (RF3, CSU04).** No Painel administrativo, a conta
   que também tem atribuição ativa vê, antes das tabelas, as aulas Em aberto das turmas ativas em
   que tem atribuição, com data, turma, matéria e "Fazer chamada". Os dados vêm das aulas que o
@@ -3168,7 +3168,7 @@ e Sigilo:
   escondia a matrícula.
   *Superado em parte em 12/12/2026 (entrega 6a): no Painel da gestão, o bloco "Turmas em que sou
   aluno(a)" saiu; a turma continua em Minhas Turmas, com Minha frequência. No Painel do Professor,
-  até a entrega 6b.*
+  o bloco saiu em 13/12/2026 (entrega 6b).*
 - **(5) Matéria inativa (RF24, RF45).** Aula nova com matéria inativa é recusada e o seletor da
   aula nova lista só as matérias ativas. Na edição, a aula pode manter a matéria que já tem, mesmo
   inativa, que aparece no seletor com "(inativa)"; a troca só aceita matéria ativa. A aula antiga
@@ -3266,7 +3266,7 @@ Com cada correção retirada, algum caso novo reprova.
   as etiquetas Professor e Aluno, com Abrir turma e Minha frequência, no desktop e a 393 × 852; o
   Painel mostra a turma em "Turmas em que sou aluno(a)".
   *Superado em parte em 12/12/2026 (entrega 6a): o bloco saiu do Painel da gestão; no do Professor,
-  até a entrega 6b.*
+  o bloco saiu em 13/12/2026 (entrega 6b).*
 - **T10 ✔** Matéria inativada: fora do seletor da Nova aula; na edição da aula antiga dessa
   matéria, aparece com "(inativa)".
 
@@ -3691,3 +3691,112 @@ Com cada regra nova retirada, 26 no total (11 na API e 15 na tela), algum caso r
 - `RF3-painel-gestao-etiqueta-atencao-393.png` (T7: etiquetas de atenção)
 - `RF3-painel-gestao-falha.png` (T8)
 - `RNF-3.4-painel-gestao-403-professor.png` (T9)
+
+## Ajustes antes da banca, sexto grupo de dezembro, entrega 6b: Painel do Professor com visão rápida, chamadas pendentes, alunos para procurar e turmas (13/12/2026)
+
+**Escopo.** O texto do RF3 e do CSU04 para o Painel do Professor foi aprovado pelo autor antes do
+código e entra na monografia no fechamento. Sem migração de banco, sem rota nova e sem mudar o texto
+do Termo de Uso e Sigilo. O Painel do aluno não mudou nesta entrega.
+
+- **De onde vêm os números (RF3, RF35, RF36).** O Painel do Professor usa as rotas que já existiam,
+  turma a turma, só nas turmas ativas em que a pessoa tem atribuição ativa: as aulas da turma, a
+  Frequência da turma e o Acompanhamento, com o período dos últimos 90 dias explícito. Assim os
+  números batem com os Relatórios EBD.
+- **Painel do Professor, de cima para baixo (CSU04 passo 3):**
+  - Visão rápida em três cartões, no mesmo estilo da gestão: "Turmas", "Aulas em aberto" (com as
+    pendentes de fechamento ao lado, em âmbar) e "Alunos para procurar". Não há "Total de aulas".
+  - "Chamadas pendentes": as aulas Em aberto das turmas, da mais antiga para a mais nova, com a
+    etiqueta "sem tema" quando a aula não tem tema e "Fazer chamada".
+  - "Para procurar esta semana": nome, turma, o motivo em palavras ("Veio a 16 de 26 aulas" ou
+    "Faltou as N últimas aulas") e a última presença, críticos primeiro, cinco por vez, e um link
+    "Ver o Acompanhamento da turma" por turma, com o mesmo período do Painel.
+  - "Minhas turmas (últimos 90 dias)": função na turma, matrículas, frequência, última aula
+    Consolidada e os presentes das últimas aulas Consolidadas, da mais antiga para a mais recente.
+- **Textos de apoio dos cartões (só no computador).** Em "Aulas em aberto": "Pendente: a data já
+  passou e a aula segue Em aberto." Em "Alunos para procurar": "Últimos 90 dias. Quem está em duas
+  turmas aparece em cada uma."
+- **"Alunos para procurar" conta por linha (decisão do autor).** O cartão conta as linhas da lista,
+  uma por aluno em cada turma. Quem está em duas turmas do mesmo professor aparece nas duas, com o
+  motivo de cada uma, e conta duas vezes. O texto de apoio diz isso na tela. No Painel da gestão,
+  "Alunos em atenção" continua contando pessoas.
+- **No celular:** os cartões da visão rápida ficam baixos (rótulo em letra normal, sem os textos de
+  apoio), dois na primeira linha e o terceiro na linha toda. Nas chamadas aparecem só as etiquetas
+  "Pendente" e "sem tema". As turmas vêm em cartões.
+- **Falha na carga (CSU04 FE1):** "Não foi possível carregar o painel. Use Recarregar." e nenhum
+  número parcial. Conta sem pessoa vinculada (FE2): "Seu usuário não está vinculado a uma pessoa.
+  Procure o administrador."
+- **Saiu do Painel do Professor:** o bloco "Turmas em que sou aluno(a)". A turma continua em Minhas
+  Turmas, com Minha Frequência.
+- **Aviso da observação (RNF 32.5).** Na chamada, o texto de apoio da observação passou a dizer
+  também "O aluno vê esta observação no Painel dele."
+- **Junto com a 6b:**
+  - Campo Situação da pessoa: a API aceita só "Ativo" ou "Inativo" e recusa o resto com 400 e a
+    mensagem "Informe a situação: Ativo ou Inativo.", na criação e na edição, sem gravar nada.
+  - Os botões de tipo link dos Painéis ficaram com a mesma aparência, sublinhados. Antes só "Ver
+    quais" tinha sublinhado.
+- **Correção depois dos testes manuais.** O botão "Mostrar mais" dizia "1 restantes". O texto agora
+  fica no singular com 1 ("Mostrar mais (1 restante)") nas seis telas que têm o botão: Painel do
+  Professor, Painel do aluno, histórico de presenças, aulas, matérias e alunos da turma. O rótulo
+  passou a vir de um só lugar (`usarMostrarMais`). A correção foi provada pelos testes automáticos e
+  não foi refeita à mão.
+
+**Validação automatizada (13/12/2026):**
+
+- `dotnet build`: 0 avisos, 0 erros. O aviso NU1903 do `Microsoft.Bcl.Cryptography`, que vinha pelo
+  pacote do JWT, saiu com a versão corrigida fixada no projeto, em entrega separada.
+  `dotnet test`: **315 aprovados** (309 + 6). `RF9_SituacaoPessoaTests` (6, novo): edição com
+  "Afastado", "inativo", "Inativo " e vazio recusada com 400 sem mudar nada, criação com "Visitante"
+  recusada sem criar a pessoa, e criação com "Ativo", "Inativo" ou sem o campo aceita.
+- `vue-tsc -b`: limpo.
+- `npm run test`: 53 arquivos, **328 casos**. Na entrega da 6b eram 52 arquivos e 323 casos:
+  `PainelProfessor.spec` (16, novo), `PaginaPainel.spec` com os casos do Professor movidos para o
+  componente, e `LinhaChamada.spec` com o texto novo da observação. A correção do singular
+  acrescentou `usarMostrarMais.spec` (3, novo), um caso no `PainelProfessor.spec` e um no
+  `DialogHistoricoPresencas.spec`.
+- `npm run build`: ok.
+- `npm run test:e2e`: **26 aprovados** (12 `chromium` + 14 `mobile`). O E2E-M1 espera o Painel do
+  Professor carregado a 360 px e confere os três cartões da visão rápida (nenhum acima de 100 px de
+  altura, dois na primeira linha e o terceiro na linha toda), sem rolagem lateral. O E2E-01 e o
+  E2E-M3 conferem que os botões de tipo link dos Painéis têm texto, fundo transparente e sublinhado.
+
+Com cada regra nova retirada, 22 no total (5 na API, 16 na tela e 1 no CSS), algum caso reprova.
+
+**Testes manuais (perfil `https` + `npm run dev`, professora Paula Regina Lima, turma Adolescentes),
+executados pelo autor em 13/12/2026:**
+
+- **T1 ✔** Visão rápida no computador: 1 turma, 3 aulas em aberto com "3 pendentes" e 6 alunos para
+  procurar, com os dois textos de apoio.
+- **T2 ✔** Chamadas pendentes: as aulas de 06/12, 07/12 e 09/12/2026 da Adolescentes, as três com
+  "Pendente" e "sem tema" e com "Fazer chamada".
+- **T3 ✔** Para procurar esta semana: cada aluno com o motivo e a última presença. O link "Ver o
+  Acompanhamento da turma Adolescentes" abriu o Acompanhamento com o mesmo período do Painel.
+- **T4 ✔** Minhas turmas: Adolescentes com a etiqueta Professor, 20 matrículas, 70,4% de frequência,
+  última aula Consolidada em 09/12/2026 com 17 presentes e 0 ausentes, e presentes nas últimas aulas
+  14 · 12 · 15 · 17.
+- **T5 ✔** Relatórios EBD, Frequência da turma Adolescentes de 14/09 a 13/12/2026: 70,4%, igual ao
+  Painel.
+- **T6 ✔** O Painel do Professor não tem mais "Turmas em que sou aluno(a)". Minhas Turmas mostra a
+  Adolescentes com as etiquetas Professor e Aluno e a Jovem com Aluno, as duas com Minha Frequência.
+- **T7 ✔** Chamada de 09/12/2026: o texto de apoio da observação termina com "O aluno vê esta
+  observação no Painel dele."
+- **T8 ✔** Celular a 393 px: os cartões Turmas e Aulas em aberto lado a lado, Alunos para procurar
+  na linha toda, as chamadas só com "Pendente" e "sem tema", e as turmas em cartões.
+- **T9 ✔** Falha: com a API parada, "Não foi possível carregar o painel. Use Recarregar." e nenhum
+  número.
+- **T10 ✔** Comparação com o Painel da gestão: os cartões da visão rápida têm o mesmo estilo.
+- **T11 ✔** Ao fechar uma chamada pendente, o número de aulas em aberto do Painel caiu.
+- **T12 ✔** Painel da gestão: todos os botões de tipo link aparecem sublinhados.
+- **T13 ✔** O campo Situação só oferece Ativo e Inativo, e a pessoa foi salva sem erro.
+
+**Prints (`docs/evidencias/`, 9 arquivos, os de celular a 393 px):**
+
+- `RF3-painel-professor-visao-rapida.png` (T1 e T2: três cartões e chamadas pendentes, computador)
+- `RF3-painel-professor-para-procurar.png` (T3)
+- `RF3-painel-professor-turmas.png` (T4)
+- `RF3-painel-professor-frequencia-relatorio.png` (T5: 70,4% igual ao Painel)
+- `RF3-painel-professor-minhas-turmas-minha-frequencia.png` (T6)
+- `RNF-32.5-aviso-observacao-painel.png` (T7)
+- `RF3-painel-professor-celular-393.png` (T8: cartões e chamadas)
+- `RF3-painel-professor-celular-turmas-393.png` (T8: turmas em cartões. O print é anterior à correção
+  do singular e ainda mostra "Mostrar mais (1 restantes)")
+- `RF3-painel-professor-falha-393.png` (T9)
