@@ -65,6 +65,7 @@ describe("LinhaChamada", () => {
 
     expect(w.find('[data-testid="chamada-observacao"]').exists()).toBe(true);
     expect(w.find('[data-testid="dica-observacao"]').text()).toContain("informações de saúde");
+    expect(w.find('[data-testid="dica-observacao"]').text()).toContain("O aluno vê esta observação no Painel dele.");
     expect(w.emitted("update:presente")).toBeUndefined();
 
     await w.find('[data-testid="chamada-observacao"]').setValue("chegou atrasado");

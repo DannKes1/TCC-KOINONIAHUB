@@ -39,6 +39,21 @@ test.describe("E2E-M1 celular", () => {
       // Painel do professor: barra lateral oculta, botão de menu visível.
       await page.goto("/");
       await expect(page.locator("h2.page-header-titulo")).toHaveText("Meu Painel");
+      // Grupo 6b: a largura é medida com o painel carregado (visão rápida e cartões das turmas).
+      const visaoRapida = page.getByTestId("painel-professor-visao-rapida");
+      await expect(visaoRapida).toBeVisible();
+      await expect(page.getByTestId("painel-professor-turma").first()).toBeVisible();
+      // Três cartões baixos, como na Visão rápida da gestão: dois na primeira linha, o
+      // terceiro na linha toda, e nenhum passa de 100 px de altura.
+      const cartoesVisao = visaoRapida.locator(".stat-card");
+      await expect(cartoesVisao).toHaveCount(3);
+      await expect(visaoRapida).not.toContainText("Total de aulas");
+      const caixasVisao = await Promise.all([0, 1, 2].map(async (i) => (await cartoesVisao.nth(i).boundingBox())!));
+      for (const [i, caixa] of caixasVisao.entries()) {
+        expect(caixa.height, `altura do cartão ${i + 1} da visão rápida`).toBeLessThanOrEqual(100);
+      }
+      expect(Math.abs(caixasVisao[0]!.y - caixasVisao[1]!.y), "dois cartões na primeira linha").toBeLessThanOrEqual(0.5);
+      expect(caixasVisao[2]!.width, "terceiro cartão na linha toda").toBeGreaterThan(caixasVisao[0]!.width * 1.8);
       await expect(page.locator("aside.sidebar-desktop")).toBeHidden();
       const botaoMenu = page.getByTestId("botao-menu");
       await expect(botaoMenu).toBeVisible();
@@ -175,6 +190,7 @@ test.describe("E2E-M1 celular", () => {
       const segundaLinha = lista.getByTestId("chamada-linha").nth(1);
       await segundaLinha.getByTestId("chamada-abrir-observacao").click();
       await expect(segundaLinha.getByTestId("dica-observacao")).toContainText("informações de saúde");
+      await expect(segundaLinha.getByTestId("dica-observacao")).toContainText("O aluno vê esta observação no Painel dele.");
       await segundaLinha.getByTestId("chamada-observacao").fill("chegou após o início");
       // Abrir a observação não alterou a presença da linha.
       await expect(segundaLinha.getByTestId("chamada-presente").locator("input")).not.toBeChecked();
