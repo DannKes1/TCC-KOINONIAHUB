@@ -107,6 +107,7 @@ const resumoPresencas = computed(() => resumirPresencas(presencasRecentes.value)
 const {
   visiveis: presencasVisiveis,
   restantes: presencasRestantes,
+  rotulo: presencasRotulo,
   mostrarMais: mostrarMaisPresencas,
 } = usarMostrarMais(presencasOrdenadas, 10);
 
@@ -325,7 +326,7 @@ onMounted(carregarPainel);
               </p>
               <Button
                 v-if="presencasRestantes > 0"
-                :label="`Mostrar mais (${presencasRestantes} restantes)`"
+                :label="presencasRotulo"
                 severity="secondary"
                 text
                 class="mostrar-mais"

@@ -13,6 +13,7 @@ import LoadingOverlay from "../ui/LoadingOverplay.vue";
 import PageHeader from "../ui/PageHeader.vue";
 import TagSituacaoAula from "../ui/TagSituacaoAula.vue";
 import { usarTelaCompacta } from "../../aplicacao/composables/usarTelaCompacta";
+import { plural } from "../../aplicacao/dominio/plural";
 import {
   obterPainelGestao,
   type PainelGestaoTurmaVM,
@@ -50,10 +51,6 @@ async function carregar() {
 
 const turmas = computed(() => painel.value?.turmas ?? []);
 const chamadas = computed(() => painel.value?.chamadasPendentes ?? []);
-
-function plural(n: number, singular: string, pluralTexto: string) {
-  return `${n} ${n === 1 ? singular : pluralTexto}`;
-}
 
 // Mesmo formato da aba Frequência dos Relatórios (uma casa decimal), para o número bater.
 function formatarPercentual(v: number | null) {

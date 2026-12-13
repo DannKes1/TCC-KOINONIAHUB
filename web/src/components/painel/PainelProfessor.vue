@@ -17,6 +17,7 @@ import { usarTelaCompacta } from "../../aplicacao/composables/usarTelaCompacta";
 import { usarMostrarMais } from "../../aplicacao/composables/usarMostrarMais";
 import { diaIso } from "../../aplicacao/dominio/dataEntrada";
 import { JANELA_PADRAO_DIAS, inicioDaJanela } from "../../aplicacao/dominio/indicadoresPresenca";
+import { plural } from "../../aplicacao/dominio/plural";
 import type { AulaVM } from "../../aplicacao/modelos/dtos";
 import { listarAulasPorDepartamento } from "../../aplicacao/servicos/aulasServico";
 import { listarDepartamentos } from "../../aplicacao/servicos/departamentosServico";
@@ -196,12 +197,9 @@ const turmasComAlunosParaProcurar = computed(() => listaTurmas.value.filter((t) 
 const {
   visiveis: paraProcurarVisiveis,
   restantes: paraProcurarRestantes,
+  rotulo: paraProcurarRotulo,
   mostrarMais: mostrarMaisParaProcurar,
 } = usarMostrarMais(paraProcurar, 5);
-
-function plural(n: number, singular: string, pluralTexto: string) {
-  return `${n} ${n === 1 ? singular : pluralTexto}`;
-}
 
 // Mesmo formato da aba Frequência dos Relatórios (uma casa decimal), para o número bater.
 function formatarPercentual(v: number | null) {
@@ -416,7 +414,7 @@ defineExpose({ carregar });
 
           <Button
             v-if="paraProcurarRestantes > 0"
-            :label="`Mostrar mais (${paraProcurarRestantes} restantes)`"
+            :label="paraProcurarRotulo"
             severity="secondary"
             text
             class="mostrar-mais"

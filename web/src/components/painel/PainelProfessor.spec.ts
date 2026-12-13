@@ -308,6 +308,20 @@ describe("PainelProfessor — chamadas, alunos para procurar e turmas (Grupo 6b)
     wrapper.unmount();
   });
 
+  it("com um aluno além dos cinco, o botão fica no singular", async () => {
+    alunosPorTurma = {
+      5: Array.from({ length: 6 }, (_, i) => aluno(20 + i, `Aluno ${i + 1}`, "Atencao", 0, 0, 1 + i, null)),
+    };
+    const { wrapper } = await montar();
+
+    // Texto exato: "1 restante" também está contido em "1 restantes".
+    const mostrarMais = wrapper.findAll("button").find((b) => b.text().startsWith("Mostrar mais"))!;
+    expect(mostrarMais.text()).toBe("Mostrar mais (1 restante)");
+    await mostrarMais.trigger("click");
+    expect(wrapper.findAll('[data-testid="painel-professor-aluno"]')).toHaveLength(6);
+    wrapper.unmount();
+  });
+
   it("o link de cada turma abre o Acompanhamento com o mesmo período do Painel", async () => {
     const { wrapper, router } = await montar();
 

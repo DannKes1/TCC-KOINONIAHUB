@@ -137,6 +137,7 @@ const mensagemListaVazia = computed(() =>
 const {
   visiveis: alunosVisiveis,
   restantes: alunosRestantes,
+  rotulo: alunosRotulo,
   mostrarMais,
 } = usarMostrarMais(alunosOrdenados, 10);
 
@@ -482,7 +483,7 @@ onMounted(carregarTudo);
 
         <Button
           v-if="alunosRestantes > 0"
-          :label="`Mostrar mais (${alunosRestantes} restantes)`"
+          :label="alunosRotulo"
           severity="secondary"
           text
           class="mostrar-mais"

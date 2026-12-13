@@ -66,7 +66,7 @@ const historicoOrdenado = computed(() =>
     (a, b) => new Date(b.dataAula).getTime() - new Date(a.dataAula).getTime(),
   ),
 );
-const { visiveis, restantes, mostrarMais } = usarMostrarMais(historicoOrdenado, 10);
+const { visiveis, restantes, rotulo, mostrarMais } = usarMostrarMais(historicoOrdenado, 10);
 
 async function carregar() {
   if (!props.pessoaId) return;
@@ -211,7 +211,7 @@ function severityPresenca(presente: boolean) {
 
           <Button
             v-if="restantes > 0"
-            :label="`Mostrar mais (${restantes} restantes)`"
+            :label="rotulo"
             severity="secondary"
             text
             class="mostrar-mais"

@@ -75,6 +75,26 @@ describe("DialogHistoricoPresencas (RF34 / CSU14)", () => {
     wrapper.unmount();
   });
 
+  it("no celular, com 11 registros, o botão diz 'Mostrar mais (1 restante)' no singular", async () => {
+    const onze: HistoricoPresencaPessoaVM[] = Array.from({ length: 11 }, (_, i) => ({
+      ...registros[0]!,
+      aulaId: 100 + i,
+      dataAula: `2026-10-${String(i + 1).padStart(2, "0")}T12:00:00Z`,
+    }));
+    vi.mocked(listarHistoricoPresencasDaPessoa).mockResolvedValueOnce(onze);
+    const wrapper = montar();
+    await flushPromises();
+
+    expect(document.querySelectorAll('[data-testid="historico-cartao"]')).toHaveLength(10);
+    const botao = document.querySelector<HTMLButtonElement>('[data-testid="historico-mostrar-mais"]')!;
+    expect(botao.textContent?.trim()).toBe("Mostrar mais (1 restante)");
+    botao.click();
+    await flushPromises();
+    expect(document.querySelectorAll('[data-testid="historico-cartao"]')).toHaveLength(11);
+    expect(document.querySelector('[data-testid="historico-mostrar-mais"]')).toBeNull();
+    wrapper.unmount();
+  });
+
   it("no desktop lista na tabela de sempre", async () => {
     compacta.value = false;
     const wrapper = montar();

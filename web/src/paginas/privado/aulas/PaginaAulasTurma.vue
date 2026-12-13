@@ -147,6 +147,7 @@ const aulasOrdenadas = computed(() =>
 const {
   visiveis: aulasVisiveis,
   restantes: aulasRestantes,
+  rotulo: aulasRotulo,
   mostrarMais,
 } = usarMostrarMais(aulasOrdenadas, 10);
 
@@ -572,7 +573,7 @@ onMounted(carregarTudo);
 
         <Button
           v-if="aulasRestantes > 0"
-          :label="`Mostrar mais (${aulasRestantes} restantes)`"
+          :label="aulasRotulo"
           severity="secondary"
           text
           class="mostrar-mais"
