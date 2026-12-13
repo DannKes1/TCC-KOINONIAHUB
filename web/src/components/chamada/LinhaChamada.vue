@@ -10,8 +10,9 @@ import type { LinhaChamada } from "../../aplicacao/dominio/chamada";
 // Linha da chamada (RF32 / CSU10), igual nos dois layouts: tocar em qualquer ponto
 // da linha alterna presente/ausente; a observação só aparece quando o professor
 // pede ("+ observação") — e é nesse momento que a tela orienta a não registrar
-// informações de saúde ou outros dados sensíveis e avisa que o aluno vê a observação no
-// Painel dele (RNF 32.5; o aviso desde o Grupo 6b). Ajuste C1: a etiqueta
+// informações de saúde ou outros dados sensíveis e avisa que o aluno pode ver a observação
+// no Painel dele (RNF 32.5; o aviso desde o Grupo 6b; desde a 6c o Painel do aluno mostra a
+// observação só das aulas em que ele esteve ausente). Ajuste C1: a etiqueta
 // "Sem registro" fica na segunda linha, ao lado de "+ observação" (linha de altura
 // mínima), e não na linha do nome: com a observação fechada, o cartão tem a mesma
 // altura com e sem a etiqueta, e marcar ou desmarcar o aluno não muda a altura.
@@ -141,7 +142,7 @@ function removerObservacao() {
           <i class="pi pi-info-circle" aria-hidden="true"></i>
           Use só para justificativas administrativas (atraso, dispensa, saída
           antecipada). Não registre informações de saúde ou outros dados sensíveis.
-          O aluno vê esta observação no Painel dele.
+          O aluno pode ver esta observação no Painel dele.
         </small>
         <button
           type="button"

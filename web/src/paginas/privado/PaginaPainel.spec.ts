@@ -9,9 +9,9 @@ import PaginaPainel from "./PaginaPainel.vue";
 import { usarAutenticacaoStore } from "../../aplicacao/armazenamentos/autenticacaoStore";
 import { listarMinhasTurmas, type MinhaTurmaVM } from "../../aplicacao/servicos/meusDadosServico";
 
-// RF3: o perfil define o painel. Gestão (Grupo 6a) e Professor (Grupo 6b) têm componente
-// próprio, com spec próprio (PainelGestao.spec e PainelProfessor.spec); aqui se confere qual
-// painel cada perfil recebe e o Painel do usuário comum. Serviços simulados.
+// RF3: o perfil define o painel. Gestão (Grupo 6a), Professor (Grupo 6b) e usuário comum
+// (Grupo 6c) têm componente próprio, com spec próprio (PainelGestao.spec, PainelProfessor.spec
+// e PainelAluno.spec); aqui se confere qual painel cada perfil recebe. Serviços simulados.
 const compacta = ref(true);
 vi.mock("../../aplicacao/composables/usarTelaCompacta", () => ({
   usarTelaCompacta: () => compacta,
@@ -82,7 +82,10 @@ async function montar(perfil: string, turmasDaConta: MinhaTurmaVM[] | Error) {
     global: {
       plugins: [pinia, router, PrimeVue],
       directives: { tooltip: Tooltip },
-      stubs: { PainelProfessor: { template: '<div data-testid="painel-professor-stub" />' } },
+      stubs: {
+        PainelProfessor: { template: '<div data-testid="painel-professor-stub" />' },
+        PainelAluno: { template: '<div data-testid="painel-aluno-stub" />' },
+      },
     },
   });
   await flushPromises();
@@ -102,6 +105,7 @@ describe("PaginaPainel — o perfil define o painel (RF3)", () => {
 
     expect(wrapper.find('[data-testid="painel-gestao"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="painel-professor-stub"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="painel-aluno-stub"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain("Turmas em que sou aluno(a)");
     expect(listarMinhasTurmas).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -112,28 +116,18 @@ describe("PaginaPainel — o perfil define o painel (RF3)", () => {
 
     expect(wrapper.find('[data-testid="painel-professor-stub"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="painel-gestao"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="painel-usuario-blocos"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="painel-aluno-stub"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain("Turmas em que sou aluno(a)");
     expect(listarMinhasTurmas).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
-  it("o Painel do usuário não ganha os blocos dos outros painéis (RF3: os painéis não se misturam)", async () => {
+  it("o usuário comum recebe o Painel do aluno, sem os blocos dos outros painéis (Grupo 6c)", async () => {
     const { wrapper } = await montar("Usuario", [turma(7, "Jovens", "Aluno")]);
 
+    expect(wrapper.find('[data-testid="painel-aluno-stub"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="painel-gestao"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="painel-professor-stub"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="painel-aluno-turmas-cartoes"]').text()).toContain("Jovens");
-    wrapper.unmount();
-  });
-
-  it("a nota do histórico do usuário diz o que ele soma: todas as turmas e matrículas", async () => {
-    const { wrapper } = await montar("Usuario", [turma(7, "Jovens", "Aluno")]);
-
-    const nota = wrapper.get(".card-tabela-nota").text();
-    expect(nota).toContain("todas as turmas e matrículas, inclusive as de turmas de que você já saiu");
-    expect(nota).toContain("a Minha frequência de cada turma considera só a matrícula atual");
-    expect(nota).not.toContain("mesma regra");
     wrapper.unmount();
   });
 });
