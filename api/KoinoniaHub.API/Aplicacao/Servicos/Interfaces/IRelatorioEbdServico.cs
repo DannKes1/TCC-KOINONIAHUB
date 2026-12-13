@@ -21,6 +21,9 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Interfaces
             decimal limiarCritico,
             int faltasConsecutivasCritico);
 
+        // RF3: visão de gestão do Painel (últimos 90 dias, limiares padrão do RF36).
+        Task<PainelGestaoRespostaDto> ObterPainelGestaoAsync(int igrejaId, int usuarioId);
+
         Task<MinhaFrequenciaTurmaRespostaDto> ObterMinhaFrequenciaTurmaAsync(
             int igrejaId,
             int usuarioId,

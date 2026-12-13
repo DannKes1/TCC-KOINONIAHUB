@@ -1,4 +1,5 @@
-﻿using KoinoniaHub.API.Aplicacao.Seguranca;
+﻿using KoinoniaHub.API.Aplicacao.Regras;
+using KoinoniaHub.API.Aplicacao.Seguranca;
 using KoinoniaHub.API.Aplicacao.Servicos.Interfaces;
 using KoinoniaHub.API.Aplicacao.Tempo;
 using Microsoft.AspNetCore.Authorization;
@@ -72,9 +73,9 @@ namespace KoinoniaHub.API.Controllers
             [FromQuery] int departamentoId,
             [FromQuery] DateTime? dataInicio,
             [FromQuery] DateTime? dataFim,
-            [FromQuery] decimal limiarAtencao = 75m,
-            [FromQuery] decimal limiarCritico = 50m,
-            [FromQuery] int faltasConsecutivasCritico = 3)
+            [FromQuery] decimal limiarAtencao = LimiaresAcompanhamento.Atencao,
+            [FromQuery] decimal limiarCritico = LimiaresAcompanhamento.Critico,
+            [FromQuery] int faltasConsecutivasCritico = LimiaresAcompanhamento.FaltasConsecutivasCritico)
         {
             var igrejaId = UsuarioAutenticado.ObterIgrejaId(User);
             var usuarioId = UsuarioAutenticado.ObterUsuarioId(User);
@@ -157,6 +158,22 @@ namespace KoinoniaHub.API.Controllers
         }
 
         
+        // RF3 / RNFs 3.4 a 3.6: visão de gestão do Painel em uma única leitura, só para os
+        // perfis de gestão (403 com { mensagem } para os demais, RespostaAutorizacaoHandler).
+        // Sem parâmetros: últimos 90 dias civis e limiares padrão do RF36. A igreja vem do
+        // token. Sem catch de InvalidOperationException: um erro aqui é defeito, não entrada
+        // inválida do usuário.
+        [HttpGet("painel-gestao")]
+        [Authorize(Roles = "Admin,Pastor,Superintendente")]
+        public async Task<IActionResult> PainelGestao()
+        {
+            var igrejaId = UsuarioAutenticado.ObterIgrejaId(User);
+            var usuarioId = UsuarioAutenticado.ObterUsuarioId(User);
+
+            var resposta = await _servico.ObterPainelGestaoAsync(igrejaId, usuarioId);
+            return Ok(resposta);
+        }
+
         [HttpGet("minha-frequencia")]
         public async Task<IActionResult> MinhaFrequencia(
             [FromQuery] int departamentoId,

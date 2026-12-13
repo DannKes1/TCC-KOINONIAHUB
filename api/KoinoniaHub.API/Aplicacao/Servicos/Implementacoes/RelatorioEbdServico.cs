@@ -3,6 +3,7 @@ using KoinoniaHub.API.Aplicacao.Regras;
 using KoinoniaHub.API.Aplicacao.Servicos.Interfaces;
 using KoinoniaHub.API.Aplicacao.Tempo;
 using KoinoniaHub.API.Dominio.Entidades;
+using KoinoniaHub.API.Dominio.Regras;
 using KoinoniaHub.API.Infraestrutura.Dados;
 using Microsoft.EntityFrameworkCore;
 
@@ -727,6 +728,180 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 PercentualPresenca = percentual,
                 Aulas = itens,
                 AulasPendentes = await ListarAulasPendentesAsync(igrejaId, departamentoId, inicio, fim)
+            };
+        }
+
+        // RF3 / RNFs 3.4 a 3.6: visão de gestão do Painel numa única leitura. Os números por
+        // turma vêm dos mesmos cálculos dos relatórios (ObterFrequenciaTurmaAsync e
+        // ObterPainelAcompanhamentoAsync, nos últimos 90 dias, com os limiares padrão) e o
+        // último dia do Resumo do dia (ObterResumoDoDiaAsync): não há regra copiada. As
+        // chamadas são em série, porque usam o mesmo DbContext da requisição.
+        public async Task<PainelGestaoRespostaDto> ObterPainelGestaoAsync(int igrejaId, int usuarioId)
+        {
+            var hoje = _relogio.HojeLocal();
+            var inicio = hoje.AddDays(-LimiaresAcompanhamento.JanelaPainelDias);
+            var inicioDeHoje = InicioDeHojeUtc();
+
+            var turmas = await _db.Departamentos
+                .AsNoTracking()
+                .Where(d => d.IgrejaId == igrejaId && d.Ativo)
+                .OrderBy(d => d.Nome)
+                .Select(d => new { d.Id, d.Nome })
+                .ToListAsync();
+
+            var painel = new PainelGestaoRespostaDto
+            {
+                DataInicio = inicio,
+                DataFim = hoje,
+                LimiarAtencao = LimiaresAcompanhamento.Atencao,
+                LimiarCritico = LimiaresAcompanhamento.Critico,
+                FaltasConsecutivasCritico = LimiaresAcompanhamento.FaltasConsecutivasCritico,
+                TurmasAtivas = turmas.Count
+            };
+
+            // Pessoas distintas com matrícula ativa em turma ativa.
+            painel.AlunosMatriculados = await _db.AlunosDepartamentos
+                .AsNoTracking()
+                .Where(m => m.Ativo && m.Departamento.Ativo && m.Departamento.IgrejaId == igrejaId)
+                .Select(m => m.PessoaId)
+                .Distinct()
+                .CountAsync();
+
+            // Aulas Em aberto das turmas ativas, de qualquer data; pendente de fechamento é a de
+            // data anterior a hoje (mesma regra de ListarAulasPendentesAsync).
+            var aulasEmAberto = await _db.Aulas
+                .AsNoTracking()
+                .Where(a =>
+                    a.Materia.Departamento.IgrejaId == igrejaId &&
+                    a.Materia.Departamento.Ativo &&
+                    a.Situacao == SituacaoAula.EmAberto)
+                .OrderBy(a => a.Data)
+                .Select(a => new AulaResumidaRespostaDto
+                {
+                    Id = a.Id,
+                    Data = a.Data,
+                    Materia = a.Materia.Nome,
+                    Professor = a.Professor.Nome,
+                    DepartamentoId = a.Materia.DepartamentoId,
+                    Departamento = a.Materia.Departamento.Nome
+                })
+                .ToListAsync();
+
+            painel.AulasEmAberto = aulasEmAberto.Count;
+            painel.AulasPendentes = aulasEmAberto.Where(a => a.Data < inicioDeHoje).ToList();
+            painel.AulasPendentesFechamento = painel.AulasPendentes.Count;
+
+            painel.ChamadasPendentes = await ListarChamadasPendentesDoUsuarioAsync(
+                igrejaId, usuarioId, aulasEmAberto, inicioDeHoje);
+
+            painel.UltimoDia = await ObterUltimoDiaConsolidadoAsync(igrejaId, hoje);
+
+            var pessoasEmAtencao = new HashSet<int>();
+            var pessoasCriticas = new HashSet<int>();
+
+            foreach (var turma in turmas)
+            {
+                var frequencia = await ObterFrequenciaTurmaAsync(igrejaId, turma.Id, inicio, hoje);
+                var acompanhamento = await ObterPainelAcompanhamentoAsync(
+                    igrejaId, turma.Id, inicio, hoje,
+                    LimiaresAcompanhamento.Atencao,
+                    LimiaresAcompanhamento.Critico,
+                    LimiaresAcompanhamento.FaltasConsecutivasCritico);
+
+                foreach (var aluno in acompanhamento.Alunos)
+                {
+                    pessoasEmAtencao.Add(aluno.PessoaId);
+                    if (aluno.Classificacao == "Critico") pessoasCriticas.Add(aluno.PessoaId);
+                }
+
+                painel.Turmas.Add(new PainelGestaoTurmaDto
+                {
+                    DepartamentoId = turma.Id,
+                    Nome = turma.Nome,
+                    Matriculas = acompanhamento.TotalAlunos,
+                    AulasConsolidadas = frequencia.TotalAulas,
+                    Frequencia = frequencia.TotalAulas == 0 ? null : frequencia.PercentualPresencaGeral,
+                    EmAtencao = acompanhamento.TotalAtencao + acompanhamento.TotalCritico,
+                    Criticos = acompanhamento.TotalCritico,
+                    AulasEmAberto = aulasEmAberto.Count(a => a.DepartamentoId == turma.Id),
+                    AulasPendentesFechamento = painel.AulasPendentes.Count(a => a.DepartamentoId == turma.Id)
+                });
+            }
+
+            painel.AlunosEmAtencao = pessoasEmAtencao.Count;
+            painel.AlunosCriticos = pessoasCriticas.Count;
+            return painel;
+        }
+
+        // Aulas Em aberto das turmas ativas em que a pessoa do usuário tem atribuição ativa
+        // (Professor ou Auxiliar): a gestão que também dá aula (RF3, CSU04 FA1).
+        private async Task<List<PainelGestaoChamadaPendenteDto>> ListarChamadasPendentesDoUsuarioAsync(
+            int igrejaId, int usuarioId, List<AulaResumidaRespostaDto> aulasEmAberto, DateTime inicioDeHoje)
+        {
+            var pessoaId = await _db.Usuarios
+                .AsNoTracking()
+                .Where(u => u.Id == usuarioId && u.IgrejaId == igrejaId)
+                .Select(u => u.PessoaId)
+                .FirstOrDefaultAsync();
+
+            if (pessoaId is null)
+                return new List<PainelGestaoChamadaPendenteDto>();
+
+            var turmasDoUsuario = await _db.Atribuicoes
+                .AsNoTracking()
+                .Where(a =>
+                    a.Ativo &&
+                    a.PessoaId == pessoaId &&
+                    a.Departamento.IgrejaId == igrejaId &&
+                    FuncoesAtribuicao.Todas.Contains(a.Funcao))
+                .Select(a => a.DepartamentoId)
+                .Distinct()
+                .ToListAsync();
+
+            return aulasEmAberto
+                .Where(a => turmasDoUsuario.Contains(a.DepartamentoId))
+                .Select(a => new PainelGestaoChamadaPendenteDto
+                {
+                    AulaId = a.Id,
+                    Data = a.Data,
+                    DepartamentoId = a.DepartamentoId,
+                    Departamento = a.Departamento,
+                    Materia = a.Materia,
+                    PendenteFechamento = a.Data < inicioDeHoje
+                })
+                .ToList();
+        }
+
+        // Último dia civil, até hoje, com ao menos uma aula Consolidada em turma ativa, e os
+        // totais do Resumo do dia (RF38) dessa data.
+        private async Task<PainelGestaoUltimoDiaDto?> ObterUltimoDiaConsolidadoAsync(int igrejaId, DateOnly hoje)
+        {
+            var fimDeHoje = _relogio.FimDoDiaUtc(hoje);
+
+            var ultimaAula = await _db.Aulas
+                .AsNoTracking()
+                .Where(a =>
+                    a.Materia.Departamento.IgrejaId == igrejaId &&
+                    a.Materia.Departamento.Ativo &&
+                    a.Situacao == SituacaoAula.Consolidada &&
+                    a.Data <= fimDeHoje)
+                .OrderByDescending(a => a.Data)
+                .Select(a => (DateTime?)a.Data)
+                .FirstOrDefaultAsync();
+
+            if (ultimaAula is null)
+                return null;
+
+            var dia = _relogio.DataLocal(ultimaAula.Value);
+            var resumo = await ObterResumoDoDiaAsync(igrejaId, dia);
+
+            return new PainelGestaoUltimoDiaDto
+            {
+                Data = dia,
+                Presentes = resumo.TotalPresentes,
+                Ausentes = resumo.TotalAusentes,
+                Visitantes = resumo.TotalVisitantes,
+                TurmasEmAberto = resumo.Turmas.Count(t => t.AulasEmAberto > 0)
             };
         }
     }
