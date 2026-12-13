@@ -10,6 +10,11 @@
   <ItemGroup>
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
+    <!-- NU1903 (GHSA-jhxf-6qff-p2jg): o JwtBearer traz, pelo Microsoft.IdentityModel.Tokens
+         8.19.2, o Microsoft.Bcl.Cryptography 10.0.2, com vulnerabilidade conhecida. A
+         referência direta fixa a versão corrigida; quando o JwtBearer trouxer uma versão
+         igual ou maior, esta linha pode sair. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- A partir do EF Tools 10.0.6, o pacote Design não é mais trazido na mesma versão
          (dotnet/efcore#38124); a referência explícita e versionada é obrigatória para
          "dotnet ef" e "Add-Migration" funcionarem. -->
