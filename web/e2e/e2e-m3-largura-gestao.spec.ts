@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { botoesLinkLegiveis } from "./apoio/botoes";
 import { semRolagemHorizontal } from "./apoio/celular";
 import { ARQUIVO_ESTADO_ADMIN, lerSemente } from "./apoio/semente";
 
 // E2E-M3 — Ausência de rolagem horizontal nas telas de gestão (Entrega G; RNFs "a
 // interface deve ser responsiva"). Roda só no projeto "mobile". Critério: a 360 px,
-// em /termo, no Painel de gestão (tabelas Últimas aulas e Resumo por turma), em
+// em /termo, no Painel de gestão (visão rápida e resumo por turma em cartões), em
 // Usuários e em Atribuições, nem a página nem o <main> nem qualquer container interno
 // rola para o lado — a exceção é a tabela, que rola dentro do próprio cartão
 // (`estrito: false` libera só `.p-datatable-table-container`). O segundo caso repete
@@ -31,7 +32,11 @@ test.describe("E2E-M3 celular — telas de gestão sem rolagem horizontal", () =
     await page.goto("/");
     await expect(page.locator("h2.page-header-titulo")).toContainText("Painel");
     await expect(page.getByTestId("painel-gestao-tabelas")).toBeVisible();
-    await carregado(page);
+    // Grupo 6a: a 360 px o resumo por turma vem em cartões (sem tabela).
+    await expect(page.locator(".pi-spin.pi-spinner")).toHaveCount(0);
+    await expect(page.getByTestId("painel-gestao-turma").first()).toBeVisible();
+    await expect(page.getByTestId("painel-gestao-visao-rapida")).toBeVisible();
+    await botoesLinkLegiveis(page.getByTestId("painel-gestao"));
     await semRolagemHorizontal(page, "Painel de gestão", { estrito: false });
 
     await page.goto("/usuarios");

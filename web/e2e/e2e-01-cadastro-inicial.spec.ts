@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { botoesLinkLegiveis } from "./apoio/botoes";
 import { evidenciaCelular, semRolagemHorizontal } from "./apoio/celular";
 import { SENHA_PADRAO, emailE2E } from "./apoio/semente";
 
@@ -58,6 +59,10 @@ test("E2E-01 cadastro inicial: botão desabilitado até o aceite, termo com a ig
   await expect(page.locator("h2.page-header-titulo")).toHaveText("Painel");
   await expect(page.locator(".header-usuario-nome")).toHaveText(emailAdmin);
   await expect(page.locator("a.sidebar-link")).not.toHaveCount(0);
+
+  // Painel da gestão (Grupo 6a): os botões de tipo link têm texto legível, sem fundo verde.
+  await expect(page.getByTestId("painel-gestao-visao-rapida")).toBeVisible();
+  await botoesLinkLegiveis(page.getByTestId("painel-gestao"));
 
   // RF43: Meus Dados mostra o aceite feito no cadastro inicial.
   await page.goto("/meus-dados");
