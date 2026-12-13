@@ -190,7 +190,7 @@ test.describe("E2E-M1 celular", () => {
       const segundaLinha = lista.getByTestId("chamada-linha").nth(1);
       await segundaLinha.getByTestId("chamada-abrir-observacao").click();
       await expect(segundaLinha.getByTestId("dica-observacao")).toContainText("informações de saúde");
-      await expect(segundaLinha.getByTestId("dica-observacao")).toContainText("O aluno vê esta observação no Painel dele.");
+      await expect(segundaLinha.getByTestId("dica-observacao")).toContainText("O aluno pode ver esta observação no Painel dele.");
       await segundaLinha.getByTestId("chamada-observacao").fill("chegou após o início");
       // Abrir a observação não alterou a presença da linha.
       await expect(segundaLinha.getByTestId("chamada-presente").locator("input")).not.toBeChecked();
@@ -319,19 +319,30 @@ test.describe("E2E-M1 celular", () => {
       const { turma } = lerSemente();
 
       await page.goto("/");
-      await expect(page.getByTestId("painel-aluno-indicadores")).toBeVisible();
+      // Grupo 6c: a largura é medida com o painel carregado (cartão da turma do aluno).
+      const cartaoDoPainel = page.getByTestId("painel-aluno-turma").filter({ hasText: turma.nome });
+      await expect(cartaoDoPainel).toBeVisible();
+      await expect(page.getByTestId("painel-aluno-ajuda")).toBeVisible();
       await semRolagemHorizontal(page, "Painel do aluno");
       await evidenciaCelular(page, testInfo, "painel-aluno");
 
+      // O percentual do cartão é o da Minha frequência (RF6), ou o traço sem aula fechada.
+      const percentualDoPainel = (await cartaoDoPainel.getByTestId("painel-aluno-percentual").innerText()).trim();
+      if (percentualDoPainel === "—") {
+        await expect(cartaoDoPainel.getByTestId("painel-aluno-frequencia")).toContainText("Ainda não há aulas suas");
+      }
+
       // Ajuste D1: aberta pelo Painel, Minha frequência volta para o Painel.
-      await page
-        .getByTestId("painel-aluno-turmas-cartoes")
-        .locator(".cartao-item", { hasText: turma.nome })
-        .getByTestId("painel-aluno-turma-acao")
-        .click();
+      const botaoMinhaFrequencia = cartaoDoPainel.getByTestId("painel-aluno-turma-acao");
+      await alvoDeToque(await botaoMinhaFrequencia.boundingBox(), "botão Minha frequência do Painel");
+      await botaoMinhaFrequencia.click();
       await page.waitForURL(
         (url) => url.pathname === `/departamentos/${turma.id}/minha-frequencia`,
       );
+      await expect(
+        page.locator(".card-indicador").filter({ hasText: "% Presença" }),
+        "percentual igual ao do Painel",
+      ).toContainText(percentualDoPainel);
       // Ajuste D3: o subtítulo diz de que turma é a frequência.
       await expect(page.locator(".page-header-subtitulo")).toHaveText(`Turma ${turma.nome}`);
       // Ajustes D3 e D5: subtítulo com 15 px; período com 14 px, na cor do texto comum.
@@ -366,6 +377,48 @@ test.describe("E2E-M1 celular", () => {
       await alvoDeToque(await page.locator(".page-header-voltar").boundingBox(), "link de voltar de Minha Frequência", 44);
       await semRolagemHorizontal(page, "Minha Frequência");
       await evidenciaCelular(page, testInfo, "minha-frequencia");
+
+      // Grupo 6c, ajuste dos testes manuais: a partir de 1024 px, duas colunas (última aula e
+      // turmas à esquerda, aulas perdidas à direita) e o rodapé embaixo, na largura toda; a
+      // 1023 px, uma coluna. A coluna lateral existe porque o teste do professor, que roda
+      // antes neste arquivo (workers: 1), fecha uma aula com o aluno presente.
+      const caixa = async (testId: string) => (await page.getByTestId(testId).boundingBox())!;
+      // 1024 px é o limite; a 1600 px caberiam dois cartões lado a lado na coluna da esquerda.
+      for (const largura of [1024, 1600]) {
+        await page.setViewportSize({ width: largura, height: 900 });
+        await page.goto("/");
+        await expect(page.getByTestId("painel-aluno-turma").first()).toBeVisible();
+        await expect(page.getByTestId("painel-aluno-coluna-lateral")).toBeVisible();
+        const principal = await caixa("painel-aluno-coluna-principal");
+        const lateral = await caixa("painel-aluno-coluna-lateral");
+        const ajuda = await caixa("painel-aluno-ajuda");
+        expect(lateral.x, `aulas perdidas à direita a ${largura} px`).toBeGreaterThanOrEqual(principal.x + principal.width);
+        expect(Math.abs(lateral.y - principal.y), "as duas colunas começam na mesma altura").toBeLessThanOrEqual(1);
+        expect(principal.width, "coluna da esquerda mais larga").toBeGreaterThan(lateral.width);
+        expect(ajuda.y, "rodapé abaixo das colunas").toBeGreaterThanOrEqual(
+          Math.max(principal.y + principal.height, lateral.y + lateral.height),
+        );
+        expect(ajuda.width, "rodapé na largura toda").toBeGreaterThan(principal.width + lateral.width);
+        // Cartões empilhados, na largura da lista de turmas da coluna.
+        const lista = (await page.getByTestId("painel-aluno-turmas").locator(".painel-aluno-turmas").boundingBox())!;
+        const primeiroCartao = (await page.getByTestId("painel-aluno-turma").first().boundingBox())!;
+        expect(Math.abs(primeiroCartao.width - lista.width), `cartão na largura da coluna a ${largura} px`).toBeLessThanOrEqual(1);
+        await semRolagemHorizontal(page, `Painel do aluno a ${largura} px`);
+        await page.screenshot({ path: `test-results/evidencias/RF3-painel-aluno-${largura}.png`, fullPage: true });
+      }
+
+      // A 1023 px: uma coluna, as aulas perdidas abaixo das turmas, com a mesma margem esquerda.
+      await page.setViewportSize({ width: 1023, height: 800 });
+      await expect
+        .poll(
+          async () => {
+            const p = await caixa("painel-aluno-coluna-principal");
+            const l = await caixa("painel-aluno-coluna-lateral");
+            return l.y >= p.y + p.height && Math.abs(l.x - p.x) <= 1;
+          },
+          { message: "uma coluna a 1023 px" },
+        )
+        .toBe(true);
     });
   });
 });
