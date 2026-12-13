@@ -727,8 +727,32 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 NaoRegistrado = naoRegistrado,
                 PercentualPresenca = percentual,
                 Aulas = itens,
-                AulasPendentes = await ListarAulasPendentesAsync(igrejaId, departamentoId, inicio, fim)
+                AulasPendentes = await ListarPendentesDoAlunoAsync(igrejaId, matricula, inicio, fim)
             };
+        }
+
+        // RF6 / CSU07 (Grupo 6c): das aulas pendentes da turma, só as em que o aluno está pela
+        // regra única de aluno da aula (AlunoDaAula): a matrícula ativa era da turma no dia da
+        // aula, ou já tem registro nela. A aula de antes da matrícula não aparece para ele.
+        private async Task<List<AulaResumidaRespostaDto>> ListarPendentesDoAlunoAsync(
+            int igrejaId, AlunoDepartamento matricula, DateTime inicio, DateTime fim)
+        {
+            var pendentes = await ListarAulasPendentesAsync(igrejaId, matricula.DepartamentoId, inicio, fim);
+            if (pendentes.Count == 0) return pendentes;
+
+            var ids = pendentes.Select(a => a.Id).ToList();
+            var comRegistro = (await _db.Presencas
+                .AsNoTracking()
+                .Where(p => p.AlunoDepartamentoId == matricula.Id && ids.Contains(p.AulaId))
+                .Select(p => p.AulaId)
+                .ToListAsync())
+                .ToHashSet();
+
+            return pendentes
+                .Where(a =>
+                    comRegistro.Contains(a.Id) ||
+                    AlunoDaAula.Era(_relogio, matricula.DataMatricula, matricula.DataSaida, matricula.Ativo, _relogio.DataLocal(a.Data)))
+                .ToList();
         }
 
         // RF3 / RNFs 3.4 a 3.6: visão de gestão do Painel numa única leitura. Os números por
