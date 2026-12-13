@@ -40,7 +40,8 @@ namespace KoinoniaHub.API.Aplicacao.DTOs.Requisicoes
         [RegularExpression(Cep.Padrao, ErrorMessage = Cep.Mensagem)]
         public string? CEP { get; set; }
 
-        [StringLength(20, ErrorMessage = "O campo Situação deve ter no máximo 20 caracteres.")]
-        public string Situacao { get; set; } = "Ativo";
+        [Required(ErrorMessage = SituacaoPessoa.Mensagem)]
+        [RegularExpression(SituacaoPessoa.Padrao, ErrorMessage = SituacaoPessoa.Mensagem)]
+        public string Situacao { get; set; } = SituacaoPessoa.Ativo;
     }
 }
