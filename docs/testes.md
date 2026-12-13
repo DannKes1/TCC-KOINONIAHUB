@@ -3533,6 +3533,8 @@ e entra na monografia no fechamento.
 - **(3) Nota do histórico no Painel do aluno (RF3).** A frase diz que o histórico soma os
   registros de todas as turmas e matrículas da pessoa, inclusive as de turmas de que ela já saiu,
   e que a Minha frequência de cada turma considera só a matrícula atual.
+  *Superado em 13/12/2026 (entrega 6c): o bloco "Meu histórico de presenças" e a nota saíram do
+  Painel do aluno. Os números do Painel do aluno passaram a vir da Minha frequência de cada turma.*
 - **(4) E2E-06.** A semente volta a criar a aula de uma semana atrás, com os alunos matriculados
   com data de entrada de duas semanas atrás, e o cenário volta a conferir a etiqueta "pendente".
 
@@ -3590,6 +3592,8 @@ Com cada correção retirada, 17 no total (9 na API e 8 no front), algum caso no
   linha.
 - **T5 ✔** Celular (393 × 852): os cartões mostram "Entrada em", e o ⋮ abre a correção.
 - **T6 ✔** Painel do aluno: a nota do histórico cita todas as turmas e matrículas. Sem print.
+  *Superado em 13/12/2026 (entrega 6c): o bloco "Meu histórico de presenças" e a nota saíram do
+  Painel do aluno. Os números do Painel do aluno passaram a vir da Minha frequência de cada turma.*
 
 O limite de 01/01/2000, a entrada no mesmo dia da saída e o 403 da API para o Professor estão
 provados pelo `RF27_DataEntradaTests`. O aviso da recarga com falha depende de uma falha de rede
@@ -3800,3 +3804,107 @@ executados pelo autor em 13/12/2026:**
 - `RF3-painel-professor-celular-turmas-393.png` (T8: turmas em cartões. O print é anterior à correção
   do singular e ainda mostra "Mostrar mais (1 restantes)")
 - `RF3-painel-professor-falha-393.png` (T9)
+
+## Ajustes antes da banca, sexto grupo de dezembro, entrega 6c: Painel do aluno com a última aula, a frequência por turma e as aulas perdidas (13/12/2026)
+
+**Escopo.** O texto do RF3 e do CSU04 para o usuário comum e a RNF 3.7 (nova) foram aprovados pelo
+autor antes do código e entram na monografia no fechamento. Sem migração de banco e sem rota nova. Na
+API, uma correção na Minha frequência (RF6). Sem mudar o texto do Termo de Uso e Sigilo.
+
+- **De onde vêm os números (RF3, RF6, RNF 3.7).** O Painel do aluno usa as rotas que o aluno já
+  usava: Meus Dados (o nome da saudação), Minhas Turmas (o professor responsável), a Minha frequência
+  de cada turma ativa com matrícula ativa (os mesmos números e o mesmo período de 90 dias da tela
+  Minha frequência) e o histórico da pessoa, só para a observação das faltas. O aluno vê só os
+  próprios registros, sem comparação com colegas e sem a classificação do Acompanhamento. Na tela do
+  aluno se diz "chamada fechada", não "Consolidada".
+- **Painel do aluno, de cima para baixo:**
+  - "Meu Painel", com a saudação pelo primeiro nome ("Olá, Pedro. Esta é a sua frequência na EBD.").
+  - "Sua última aula", uma linha por turma: a data, a turma e se o aluno esteve presente, com o tema
+    da aula. Com duas ou mais aulas no mesmo dia, a linha diz quantas houve e em quantas ele esteve
+    presente. Se uma aula mais nova, com a data já passada, ainda está com a chamada aberta, a linha
+    avisa "A chamada de … ainda não foi fechada. Sua presença aparece aqui quando for.", sem o nome
+    do professor.
+  - "Minhas turmas (últimos 90 dias)", com a nota "Só contam as aulas dos últimos 90 dias em que
+    o(a) professor(a) já fechou a chamada." Em cada turma: o percentual em destaque, "Você veio a X
+    de Y aulas", o professor responsável ("Professores: A e B" quando há mais de um), a trilha das
+    últimas aulas (até 13, com o período em datas e a legenda "✓ veio · ✕ faltou"), a sequência a
+    partir de duas presenças seguidas ("Você veio às últimas N aulas seguidas.") e o botão "Minha
+    frequência". Sem aula com a chamada fechada, o percentual é o traço.
+  - "Aulas que você perdeu (últimos 90 dias)": data, turma, tema da aula e observação do professor,
+    cinco por vez, com "uma das N aulas do dia" quando houve mais de uma aula naquele dia.
+  - Rodapé: "Algo errado na sua presença? Fale com o(a) professor(a) da turma."
+- **No computador, a partir de 1024 px:** duas colunas, a última aula e as turmas à esquerda e as
+  aulas perdidas à direita, com o rodapé embaixo na largura toda. Abaixo de 1024 px, uma coluna.
+- **Saíram do Painel do aluno:** os quatro cartões que somavam todas as turmas e matrículas, o bloco
+  "Meu histórico de presenças" com a nota, as turmas inativas (continuam no filtro de Minhas Turmas)
+  e as colunas Tipo, Vínculo e Status.
+- **Minha frequência (RF6):** o percentual mostra o traço quando o aluno ainda não tem aula com a
+  chamada fechada (antes aparecia 0.00%) e vem com vírgula, igual ao Painel. A lista de aulas
+  pendentes de fechamento traz só as aulas em que o aluno está pela regra de aluno da aula: a
+  matrícula ativa era da turma no dia da aula, ou já tem registro nela. A Frequência da turma (RF35)
+  continua com todas as pendentes da turma.
+- **Dica da observação na chamada (RNF 32.5):** passou a dizer "O aluno pode ver esta observação no
+  Painel dele.", porque o Painel do aluno mostra a observação só das aulas em que ele esteve ausente.
+- **Correções antes do commit.** Os testes manuais encontraram três defeitos:
+  - Com duas aulas da turma no mesmo dia, a última aula, a trilha e a sequência usavam ordens
+    diferentes e discordavam. Agora as três seguem uma ordem só: a data e, no mesmo dia, o id da
+    aula.
+  - Uma chamada aberta anterior à matrícula aparecia para o aluno. A correção é a da Minha
+    frequência descrita acima, com teste na API.
+  - No computador, a tela era a do celular esticada. Vieram as duas colunas e, em seguida, um
+    ajuste visual: o percentual em destaque, o botão do tamanho do texto, a nota logo abaixo do
+    título e a lista de aulas perdidas sem a linha "sem tema registrado".
+
+**Validação automatizada (13/12/2026):**
+
+- `dotnet build`: 0 avisos, 0 erros. `dotnet test`: **316 aprovados** (315 + 1).
+  `RF6_PendentesDoAlunoTests` (1, novo): aluno matriculado há cinco dias não recebe a aula Em aberto
+  de antes da matrícula, recebe a de antes da matrícula com registro gravado, a do dia da matrícula e
+  a de depois, e o aluno antigo e a Frequência da turma continuam com as quatro.
+- `vue-tsc -b`: limpo.
+- `npm run test`: 55 arquivos, **364 casos** (328 + 36): `painelAluno.spec` (14, novo) e
+  `PainelAluno.spec` (21, novo), dois casos a mais no `PaginaMinhaFrequencia.spec` (traço e
+  vírgula), e o `PaginaPainel.spec` com um caso a menos, porque o Painel do aluno saiu dele. O
+  `LinhaChamada.spec` passou a conferir a dica inteira.
+- `npm run build`: ok.
+- `npm run test:e2e`: **26 aprovados** (12 `chromium` + 14 `mobile`). O E2E-M1 confere o Painel do
+  aluno a 360 px sem rolagem lateral, o percentual igual ao da Minha frequência, a dica da
+  observação, as duas colunas a 1024 e a 1600 px com o cartão na largura da coluna e o rodapé
+  embaixo, e uma coluna a 1023 px.
+
+Com cada regra nova retirada, 36 no total (3 na API, 31 na tela e 2 no CSS), algum caso reprova.
+
+**Testes manuais (perfil `https` + `npm run dev`, aluno Pedro Henrique Santos, perfil Usuário,
+turmas Adolescentes e Jovem, celular iPhone 16 a 393 px), executados pelo autor em 13/12/2026:**
+
+- **T1 ✔** Painel no computador em duas colunas, com os cartões das duas turmas.
+- **T2 ✔** Os números batem: antes de fechar chamadas, 16 de 26, o mesmo do Painel do Professor, e o
+  mesmo percentual da Minha frequência (61,54%). Depois de duas chamadas fechadas, 16 de 28 e 57,14%
+  nas duas telas.
+- **T3 ✔** Aulas no mesmo dia: "09/12/2026, turma Adolescentes: houve 3 aulas. Você esteve presente
+  em 2." concorda com a trilha e com a sequência.
+- **T4 ✔** Aulas perdidas: 12 no total, com Mostrar mais.
+- **T5 ✔** Observação: a chamada de 07/12 foi fechada pela professora com o aluno ausente e a
+  observação "TESTE DO 6C.". A aula aparece para o aluno com a observação. A dica da chamada diz "O
+  aluno pode ver esta observação no Painel dele."
+- **T6 ✔** Traço: Pedro matriculado no dia na Jovem. O cartão da turma e a Minha frequência mostram o
+  traço.
+- **T7 ✔** Chamada anterior à matrícula: a de 15/11 da Jovem não aparece para o aluno e continua na
+  Frequência da turma para o Admin.
+- **T8 ✔** Celular: uma coluna, sem rolagem lateral.
+- **T9 ✔** Falha: com a API parada, a mensagem e nenhum número.
+
+**Prints (`docs/evidencias/`, 9 arquivos, os de celular a 393 px):**
+
+- `RF3-painel-aluno-desktop.png` (T1)
+- `RF3-painel-aluno-frequencia-igual.png` (T2)
+- `RF3-painel-aluno-aula-perdida.png` (T5)
+- `RNF-32.5-aviso-observacao-pode-ver.png` (T5: a dica da chamada)
+- `RF3-minha-frequencia-traco.png` (T6)
+- `RF35-pendente-anterior-matricula-gestao.png` (T7: a aula de 15/11 na Frequência da turma)
+- `RF3-painel-aluno-celular-393.png` (T8)
+- `RF3-painel-aluno-celular-turmas-393.png` (T8: cartões das turmas)
+- `RF3-painel-aluno-falha-393.png` (T9)
+
+O print `RNF-32.5-aviso-observacao-painel.png`, com o texto anterior da dica, continua como prova da
+entrega 6b.
