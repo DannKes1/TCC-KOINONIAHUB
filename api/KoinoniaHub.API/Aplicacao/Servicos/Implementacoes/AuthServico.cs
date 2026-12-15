@@ -165,7 +165,7 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 : _aceiteTermoServico.Montar(
                     usuario.IgrejaId, dto.AceiteTermoVersao, MeioAceiteTermo.PrimeiroAcesso, ipOrigem, usuarioId: usuario.Id);
 
-            usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha.Trim());
+            usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
             usuario.ConviteTokenHash = null;
             usuario.ConviteExpiraEm = null;
 

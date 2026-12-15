@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using KoinoniaHub.API.Aplicacao.Regras;
 
 namespace KoinoniaHub.API.Aplicacao.DTOs.Requisicoes
 {
@@ -13,6 +14,7 @@ namespace KoinoniaHub.API.Aplicacao.DTOs.Requisicoes
 
 
         [MinLength(6, ErrorMessage = "A senha deve ter no mínimo 6 caracteres.")]
+        [RegularExpression(SenhaSemEspacoNasPontas.Padrao, ErrorMessage = SenhaSemEspacoNasPontas.Mensagem)]
         public string? Senha { get; set; }
 
 

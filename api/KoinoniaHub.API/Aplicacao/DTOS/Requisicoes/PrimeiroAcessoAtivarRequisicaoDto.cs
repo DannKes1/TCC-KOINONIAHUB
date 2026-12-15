@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using KoinoniaHub.API.Aplicacao.Regras;
 
 namespace KoinoniaHub.API.Aplicacao.DTOs.Requisicoes
 {
@@ -9,6 +10,7 @@ namespace KoinoniaHub.API.Aplicacao.DTOs.Requisicoes
 
         [Required(ErrorMessage = "O campo Nova senha é obrigatório.")]
         [MinLength(6, ErrorMessage = "A senha deve ter no mínimo 6 caracteres.")]
+        [RegularExpression(SenhaSemEspacoNasPontas.Padrao, ErrorMessage = SenhaSemEspacoNasPontas.Mensagem)]
         public string NovaSenha { get; set; } = string.Empty;
 
         // RNF 40.5 / 42.1: versão do Termo de Uso e Sigilo aceita na ativação.

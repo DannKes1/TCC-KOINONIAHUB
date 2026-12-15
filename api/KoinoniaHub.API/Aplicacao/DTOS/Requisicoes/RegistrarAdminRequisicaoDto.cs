@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using KoinoniaHub.API.Aplicacao.Regras;
 
 namespace KoinoniaHub.API.Aplicacao.DTOs.Requisicoes
 {
@@ -14,6 +15,7 @@ namespace KoinoniaHub.API.Aplicacao.DTOs.Requisicoes
 
         [Required(ErrorMessage = "O campo Senha do administrador é obrigatório.")]
         [StringLength(100, MinimumLength = 6, ErrorMessage = "O campo Senha do administrador deve ter entre 6 e 100 caracteres.")]
+        [RegularExpression(SenhaSemEspacoNasPontas.Padrao, ErrorMessage = SenhaSemEspacoNasPontas.Mensagem)]
         public string SenhaAdmin { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "O campo Nome do administrador é obrigatório.")]

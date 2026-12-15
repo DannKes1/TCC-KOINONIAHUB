@@ -83,7 +83,7 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
 
             if (senhaInformada)
             {
-                senhaHash = BCrypt.Net.BCrypt.HashPassword(dto.Senha!.Trim());
+                senhaHash = BCrypt.Net.BCrypt.HashPassword(dto.Senha!);
             }
             else
             {
