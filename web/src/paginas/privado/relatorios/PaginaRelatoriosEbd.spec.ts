@@ -12,6 +12,7 @@ import {
   obterFrequenciaTurma,
   obterPainelAcompanhamento,
   obterRankingFaltas,
+  obterResumoDia,
 } from "../../../aplicacao/servicos/relatoriosServico";
 
 // RF36: os limiares de atenção e crítico e as faltas consecutivas do crítico são
@@ -130,9 +131,10 @@ describe("PaginaRelatoriosEbd — limiares do Acompanhamento (RF36)", () => {
     expect(campoNumerico(wrapper, "relatorio-filtro-limiar-critico").props("modelValue")).toBe(50);
     expect(campoNumerico(wrapper, "relatorio-filtro-faltas-seguidas").props("modelValue")).toBe(3);
     // Corretiva G5: os rótulos dizem a condição de cada campo.
-    expect(wrapper.get('[data-testid="relatorio-limiar-atencao-rotulo"]').text()).toBe("Atenção se frequência ≤ (%)");
-    expect(wrapper.get('[data-testid="relatorio-limiar-critico-rotulo"]').text()).toBe("Crítico se frequência ≤ (%)");
-    expect(wrapper.get('[data-testid="relatorio-faltas-seguidas-rotulo"]').text()).toBe("Crítico se faltas seguidas ≥");
+    expect(wrapper.get('[data-testid="relatorio-limiar-atencao-rotulo"]').text()).toBe("Atenção: frequência até");
+    expect(wrapper.get('[data-testid="relatorio-limiar-critico-rotulo"]').text()).toBe("Crítico: frequência até");
+    // Ajuste visual de 14/12/2026: o "a partir de" foi para o próprio campo ("3 ou mais").
+    expect(wrapper.get('[data-testid="relatorio-faltas-seguidas-rotulo"]').text()).toBe("Crítico: faltas seguidas");
 
     // Ao abrir a aba, a busca automática já envia os três parâmetros.
     expect(obterPainelAcompanhamento).toHaveBeenCalledTimes(1);
@@ -216,12 +218,7 @@ describe("PaginaRelatoriosEbd — limiares do Acompanhamento (RF36)", () => {
     await flushPromises();
     for (const seletor of SO_NO_ACOMPANHAMENTO) expect(wrapper.find(seletor).exists(), seletor).toBe(true);
     expect(wrapper.get('[data-testid="relatorio-acompanhamento-descricao"]').text()).toBe(
-      "Este relatório aponta os alunos que precisam de acompanhamento: para cada aluno com " +
-        "matrícula ativa na turma, no período escolhido, calcula a frequência (presenças " +
-        "divididas pelas aulas consolidadas em que o aluno tem chamada registrada) e as faltas " +
-        "seguidas mais recentes (contadas da última aula consolidada para trás, até a última " +
-        "presença), e classifica em Crítico, Atenção ou regular. A lista mostra só Crítico e " +
-        "Atenção. Ajuste os limiares conforme o critério da igreja.",
+      "Mostra os alunos em Atenção ou Crítico no período. Só contam as aulas Consolidadas.",
     );
   });
 
@@ -235,8 +232,8 @@ describe("PaginaRelatoriosEbd — limiares do Acompanhamento (RF36)", () => {
     await flushPromises();
 
     expect(wrapper.get('[data-testid="relatorio-acompanhamento-regra"]').text()).toBe(
-      "Atenção: frequência igual ou abaixo de 75 % ou 2 faltas seguidas (número fixo). " +
-        "Crítico: frequência igual ou abaixo de 50 % ou 3 faltas seguidas.",
+      "Atenção: frequência até 75% ou 2 faltas seguidas. " +
+        "Crítico: frequência até 50% ou 3 faltas seguidas. As 2 faltas da Atenção não mudam.",
     );
   });
 
@@ -255,31 +252,119 @@ describe("PaginaRelatoriosEbd — limiares do Acompanhamento (RF36)", () => {
     campoNumerico(wrapper, "relatorio-filtro-faltas-seguidas").vm.$emit("update:modelValue", 4);
     await flushPromises();
     expect(wrapper.get('[data-testid="relatorio-acompanhamento-regra"]').text()).toBe(
-      "Atenção: frequência igual ou abaixo de 80 % ou 2 faltas seguidas (número fixo). " +
-        "Crítico: frequência igual ou abaixo de 60,5 % ou 4 faltas seguidas.",
+      "Atenção: frequência até 80% ou 2 faltas seguidas. " +
+        "Crítico: frequência até 60,5% ou 4 faltas seguidas. As 2 faltas da Atenção não mudam.",
     );
 
     campoNumerico(wrapper, "relatorio-filtro-limiar-critico").vm.$emit("update:modelValue", 90);
     campoNumerico(wrapper, "relatorio-filtro-faltas-seguidas").vm.$emit("update:modelValue", 2);
     await flushPromises();
     expect(wrapper.get('[data-testid="relatorio-acompanhamento-regra"]').text()).toBe(
-      "Atenção: frequência igual ou abaixo de 80 %. " +
-        "Crítico: frequência igual ou abaixo de 80 % ou 2 faltas seguidas.",
+      "Atenção: frequência até 80%. " +
+        "Crítico: frequência até 80% ou 2 faltas seguidas.",
     );
   });
 
-  it("o subtítulo cita o resumo do dia só para a gestão (ajuste D4)", async () => {
+  // Revisão de usabilidade (13/12/2026): sem o subtítulo que repetia os nomes das abas, e
+  // Imprimir no fim do resultado, só para a gestão (RNFs 35.4 a 38.5).
+  it("sem subtítulo, Buscar nos filtros e Imprimir no fim do resultado só para a gestão", async () => {
+    // Ajuste de 14/12/2026: sem aula Consolidada no período (o mock padrão), não há Imprimir.
+    const semAulas = await montar("Admin");
+    expect(semAulas.find(".page-header-subtitulo").exists()).toBe(false);
+    const filtros = semAulas.get(".filtros-relatorios");
+    expect(filtros.find('[data-testid="relatorio-buscar"]').exists()).toBe(true);
+    expect(semAulas.find('[data-testid="botao-imprimir"]').exists()).toBe(false);
+    semAulas.unmount();
+
+    vi.mocked(obterFrequenciaTurma).mockResolvedValueOnce({
+      departamentoId: 7, nomeDepartamento: "Jovens", dataInicio: "", dataFim: "",
+      totalAulas: 2, totalAlunos: 0, totalPresentes: 0, totalAusentesMarcados: 0,
+      totalNaoRegistrado: 0, percentualPresencaGeral: 0, alunos: [], aulas: [], aulasPendentes: [],
+    } as any);
     const gestao = await montar("Admin");
-    expect(gestao.get(".page-header-subtitulo").text()).toBe(
-      "Frequência da turma, acompanhamento, ranking de faltas e resumo do dia",
-    );
+    expect(gestao.get(".barra-resultado").find('[data-testid="botao-imprimir"]').exists()).toBe(true);
     gestao.unmount();
 
     const professor = await montar("Professor");
-    expect(professor.get(".page-header-subtitulo").text()).toBe(
-      "Frequência da turma, acompanhamento e ranking de faltas",
-    );
+    expect(professor.find(".page-header-subtitulo").exists()).toBe(false);
+    expect(professor.find('[data-testid="botao-imprimir"]').exists()).toBe(false);
     professor.unmount();
+  });
+
+  // Ajuste de 14/12/2026: os três critérios ficam sempre à vista, numa linha própria abaixo
+  // dos filtros (sem "Alterar"), com a regra em uso embaixo.
+  it("critérios sempre visíveis, fora da linha dos filtros, com a regra embaixo", async () => {
+    const wrapper = await montar();
+    wrapperAtual = wrapper;
+    await wrapper.get('[role="tab"][aria-label="Acompanhamento"], [role="tab"]:nth-of-type(2)').trigger("click");
+    await flushPromises();
+
+    const linha = wrapper.get('[data-testid="relatorio-criterios"]');
+    expect(wrapper.get(".filtros-relatorios").find("#relatorio-filtro-limiar-atencao").exists()).toBe(false);
+    for (const id of ["relatorio-filtro-limiar-atencao", "relatorio-filtro-limiar-critico", "relatorio-filtro-faltas-seguidas"]) {
+      const campo = linha.find(`#${id}`);
+      expect(campo.exists(), id).toBe(true);
+      expect((campo.element as HTMLElement).closest("[style*='display: none']")).toBeNull();
+    }
+    expect(linha.text()).not.toContain("Alterar");
+    expect(linha.get('[data-testid="relatorio-acompanhamento-regra"]').text()).toContain("Atenção: frequência até 75%");
+    // Ajuste fino de 14/12/2026: no computador, o Buscar fica no fim da linha dos critérios,
+    // depois de "Crítico: faltas seguidas"; nas outras abas, na linha de Turma. A linha tem o
+    // título "Critérios de alerta" e as mesmas colunas de Turma, De e Até.
+    const campos = linha.get(".criterios-campos");
+    const filhos = campos.findAll(":scope > *");
+    expect(filhos[filhos.length - 1]!.find('[data-testid="relatorio-buscar"]').exists()).toBe(true);
+    expect(filhos[filhos.length - 2]!.find("#relatorio-filtro-faltas-seguidas").exists()).toBe(true);
+    expect(wrapper.get(".filtros-relatorios").find('[data-testid="relatorio-buscar"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-testid="relatorio-buscar"]')).toHaveLength(1);
+    expect(linha.get("#relatorio-criterios-titulo").text()).toBe("Critérios de alerta");
+    expect(wrapper.get(".filtros-relatorios").classes()).toContain("filtros-em-grade");
+    expect(campos.classes()).toContain("filtros-em-grade");
+
+    await wrapper.get('[role="tab"]:nth-of-type(1)').trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".filtros-relatorios").find('[data-testid="relatorio-buscar"]').exists()).toBe(true);
+  });
+
+  it("'Como é calculado' abre no lugar, com o cálculo da frequência e das faltas seguidas", async () => {
+    const wrapper = await montar();
+    wrapperAtual = wrapper;
+    await wrapper.get('[role="tab"][aria-label="Acompanhamento"], [role="tab"]:nth-of-type(2)').trigger("click");
+    await flushPromises();
+
+    const detalhe = wrapper.get('[data-testid="relatorio-como-calculado"]');
+    expect((detalhe.element as HTMLElement).style.display).toBe("none");
+    await wrapper.get('[data-testid="relatorio-como-calculado-botao"]').trigger("click");
+    expect((detalhe.element as HTMLElement).style.display).toBe("");
+    expect(detalhe.text()).toContain("Frequência: presenças divididas pelas aulas Consolidadas em que o aluno tem chamada.");
+  });
+
+  it("sem aula Consolidada no período: mensagem neutra, traço na frequência geral e nada de gráfico ou 'tudo certo'", async () => {
+    const wrapper = await montar();
+    wrapperAtual = wrapper;
+
+    // Frequência (o mock padrão tem zero aulas): cartões com traço e a mensagem neutra.
+    expect(wrapper.get('[data-testid="relatorio-frequencia-geral"]').text()).toContain("—");
+    expect(wrapper.get('[data-testid="relatorio-sem-aulas"]').text()).toContain("Ainda não há aulas Consolidadas neste período.");
+    expect(wrapper.findAllComponents(DataTable)).toHaveLength(0);
+
+    await wrapper.get('[role="tab"][aria-label="Acompanhamento"], [role="tab"]:nth-of-type(2)').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="relatorio-sem-aulas"]').text()).toContain("Ainda não há aulas Consolidadas neste período.");
+    expect(wrapper.text()).not.toContain("Nenhum aluno em Atenção ou Crítico");
+    expect(wrapper.text()).not.toContain("Distribuição da turma");
+  });
+
+  it("período padrão: os últimos 90 dias, como o Painel", async () => {
+    const wrapper = await montar();
+    wrapperAtual = wrapper;
+    const hoje = new Date();
+    const inicio = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 90);
+    const ymd = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    expect(obterFrequenciaTurma).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dataInicio: ymd(inicio), dataFim: ymd(hoje) }),
+    );
   });
 });
 
@@ -396,12 +481,12 @@ describe("PaginaRelatoriosEbd — quem saiu da turma (RF35, RF37)", () => {
     const linhaBruno = wrapper.findAll("tr").find((tr) => tr.text().includes("Bruno"))!;
     expect(linhaBruno.text()).toContain("0%");
 
-    // CSV: uma coluna "% Presença", com o traço para quem não teve aula.
+    // CSV: uma coluna "Frequência", com o traço para quem não teve aula.
     const csv = csvDaTabela(wrapper, "frequencia-alunos");
-    expect(csv.split("\n")[0]!.match(/"% Presença"/g)).toHaveLength(1);
+    expect(csv.split("\n")[0]!.match(/"Frequência"/g)).toHaveLength(1);
     expect(csv).toContain('"Carla","","0","0","—"');
     expect(csv).toContain('"Bruno","Saiu em 09/09/2026","0","1","0"');
-    expect(cabecalhosVisiveis(wrapper, "frequencia-alunos").filter((h) => h === "% Presença")).toHaveLength(1);
+    expect(cabecalhosVisiveis(wrapper, "frequencia-alunos").filter((h) => h === "Frequência")).toHaveLength(1);
 
     // Quarto grupo: "Não registrado" saiu das duas tabelas e do CSV (valor sempre zero).
     expect(cabecalhosVisiveis(wrapper, "frequencia-alunos")).not.toContain("Não registrado");
@@ -465,3 +550,118 @@ describe("PaginaRelatoriosEbd — estado na URL (quarto grupo)", () => {
     wrapper.unmount();
   });
 });
+
+// Revisão de usabilidade (13/12/2026): Resumo do dia com as contagens de aula numa linha,
+// traço nos números das turmas sem aula Consolidada e as contagens só no CSV; no celular,
+// cartões no lugar das tabelas (a tabela continua montada para o CSV).
+describe("PaginaRelatoriosEbd — Resumo do dia e celular", () => {
+  function matchMedia(compacta: boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: compacta && query.includes("max-width"), media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+  }
+
+  beforeAll(() => {
+    Object.defineProperty(window, "ResizeObserver", {
+      writable: true,
+      value: class { observe() {} unobserve() {} disconnect() {} },
+    });
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const resumo = {
+    data: "2026-12-06", totalPresentes: 15, totalAusentes: 4, totalVisitantes: 1,
+    totalAulasConsolidadas: 1, totalAulasNaoRealizadas: 0, totalAulasPendentes: 1,
+    aulasPendentes: [], aulasNaoRealizadas: [],
+    turmas: [
+      { departamentoId: 7, nome: "Adolescentes", temChamada: true, presentes: 15, ausentes: 4, visitantes: 1,
+        aulasConsolidadas: 1, aulasNaoRealizadas: 0, aulasEmAberto: 0, pendenteFechamento: false },
+      { departamentoId: 8, nome: "Jovem", temChamada: false, presentes: 0, ausentes: 0, visitantes: 0,
+        aulasConsolidadas: 0, aulasNaoRealizadas: 0, aulasEmAberto: 1, pendenteFechamento: true },
+    ],
+  };
+
+  it("Resumo do dia: linha das aulas, traço sem aula Consolidada, total geral e contagens no CSV", async () => {
+    matchMedia(false);
+    vi.mocked(obterResumoDia).mockResolvedValue(resumo as any);
+    const wrapper = await montar("Admin", "/relatorios/ebd?aba=resumo&data=2026-12-06");
+
+    expect(wrapper.get('[data-testid="resumo-aulas-do-dia"]').text()).toBe(
+      "Aulas do dia: 1 Consolidada · 0 Não realizadas · 1 pendente de fechamento. Só aulas Consolidadas entram nos totais.",
+    );
+    const linhas = tabelaExportada(wrapper, "resumo-do-dia").findAll("tbody tr");
+    expect(linhas[0]!.text()).toContain("15");
+    expect(linhas[1]!.text()).toContain("1 pendente de fechamento");
+    expect(linhas[1]!.findAll("td").slice(-3).map((td) => td.text())).toEqual(["—", "—", "—"]);
+    expect(tabelaExportada(wrapper, "resumo-do-dia").find("tfoot").text()).toContain("Total geral");
+    expect(cabecalhosVisiveis(wrapper, "resumo-do-dia")).not.toContain("Consolidadas");
+    const csv = csvDaTabela(wrapper, "resumo-do-dia");
+    expect(csv.split("\n")[0]).toContain('"Consolidadas","Não realizadas","Em aberto"');
+    wrapper.unmount();
+  });
+
+  it("celular: alunos da frequência em cartões, com o percentual e as presenças; a tabela fica escondida", async () => {
+    matchMedia(true);
+    vi.mocked(obterFrequenciaTurma).mockResolvedValue({
+      departamentoId: 7, nomeDepartamento: "Jovens", dataInicio: "", dataFim: "",
+      totalAulas: 3, totalAlunos: 1, totalPresentes: 2, totalAusentesMarcados: 1,
+      totalNaoRegistrado: 0, percentualPresencaGeral: 66.67, aulasPendentes: [], aulas: [],
+      alunos: [{ matriculaId: 1, pessoaId: 10, nomeAluno: "Ana", matriculaAtiva: true, dataSaida: null,
+        totalAulas: 3, presentes: 2, ausentesMarcados: 1, naoRegistrado: 0, faltasTotais: 1, percentualPresenca: 66.67 }],
+    } as any);
+    const wrapper = await montar();
+
+    const cartao = wrapper.get('[data-testid="frequencia-alunos-cartoes"]');
+    expect(cartao.text()).toContain("Ana");
+    expect(cartao.text()).toContain("66,7%");
+    expect(cartao.text()).toContain("2 presenças · 1 falta");
+    expect((tabelaExportada(wrapper, "frequencia-alunos").element as HTMLElement).style.display).toBe("none");
+    wrapper.unmount();
+    matchMedia(false);
+  });
+
+  // Ajuste de 14/12/2026: no cartão do celular, "Saiu em" fica na linha de baixo do nome
+  // (ao lado, o nome ficava com uma palavra por linha).
+  it("celular: a etiqueta Saiu em fica abaixo do nome, não ao lado", async () => {
+    matchMedia(true);
+    vi.mocked(obterFrequenciaTurma).mockResolvedValueOnce({
+      departamentoId: 7, nomeDepartamento: "Jovens", dataInicio: "", dataFim: "",
+      totalAulas: 1, totalAlunos: 1, totalPresentes: 0, totalAusentesMarcados: 1,
+      totalNaoRegistrado: 0, percentualPresencaGeral: 0, aulasPendentes: [], aulas: [],
+      alunos: [{ matriculaId: 2, pessoaId: 11, nomeAluno: "Bruno de Oliveira Santos", matriculaAtiva: false,
+        dataSaida: new Date(2026, 8, 9, 15, 0).toISOString(),
+        totalAulas: 1, presentes: 0, ausentesMarcados: 1, naoRegistrado: 0, faltasTotais: 1, percentualPresenca: 0 }],
+    } as any);
+    const wrapper = await montar();
+
+    const cartao = wrapper.get('[data-testid="frequencia-alunos-cartoes"] [data-testid="cartao-item"]');
+    expect(cartao.find(".cartao-item-chips").text()).not.toContain("Saiu");
+    expect(cartao.get(".cartao-item-meta").find('[data-testid="frequencia-cartao-saida"]').text()).toContain("Saiu em");
+    wrapper.unmount();
+    matchMedia(false);
+  });
+
+  // Ajuste visual de 14/12/2026: no celular, no Acompanhamento, o Buscar vem por último, depois
+  // da frase da regra (antes ficava entre as datas e os critérios).
+  it("celular: no Acompanhamento, o Buscar vem depois da frase da regra", async () => {
+    matchMedia(true);
+    const wrapper = await montar("Admin", "/relatorios/ebd?aba=acompanhamento");
+
+    const linha = wrapper.get('[data-testid="relatorio-criterios"]');
+    const filhos = linha.findAll(":scope > *");
+    expect(filhos[filhos.length - 2]!.attributes("data-testid")).toBe("relatorio-acompanhamento-regra");
+    expect(filhos[filhos.length - 1]!.find('[data-testid="relatorio-buscar"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid="relatorio-buscar"]')).toHaveLength(1);
+    wrapper.unmount();
+    matchMedia(false);
+  });
+});
+

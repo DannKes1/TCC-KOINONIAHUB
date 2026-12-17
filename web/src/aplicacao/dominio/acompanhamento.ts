@@ -25,14 +25,15 @@ export function textoRegraAcompanhamento(
   const critico = Math.min(limitar(limiarCritico ?? 50, 0, 100), atencao);
   const faltas = Math.max(1, Math.trunc(faltasCritico ?? 3));
 
-  const faltasAtencao =
-    faltas > FALTAS_SEGUIDAS_ATENCAO
-      ? ` ou ${FALTAS_SEGUIDAS_ATENCAO} faltas seguidas (número fixo)`
-      : "";
+  // Revisão de usabilidade (13/12/2026): "até" no lugar de "igual ou abaixo de", "%" junto do
+  // número e a explicação do número fixo numa frase própria.
+  const faltasAtencao = faltas > FALTAS_SEGUIDAS_ATENCAO ? ` ou ${FALTAS_SEGUIDAS_ATENCAO} faltas seguidas` : "";
+  const notaFixa =
+    faltas > FALTAS_SEGUIDAS_ATENCAO ? ` As ${FALTAS_SEGUIDAS_ATENCAO} faltas da Atenção não mudam.` : "";
   const faltasNoCritico = faltas === 1 ? "1 falta" : `${faltas} faltas seguidas`;
 
   return (
-    `Atenção: frequência igual ou abaixo de ${numero(atencao)} %${faltasAtencao}. ` +
-    `Crítico: frequência igual ou abaixo de ${numero(critico)} % ou ${faltasNoCritico}.`
+    `Atenção: frequência até ${numero(atencao)}%${faltasAtencao}. ` +
+    `Crítico: frequência até ${numero(critico)}% ou ${faltasNoCritico}.${notaFixa}`
   );
 }

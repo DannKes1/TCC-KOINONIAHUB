@@ -8,8 +8,10 @@ import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import CardIndicador from "../../../components/ui/CardIndicador.vue";
 import BotoesExportacao from "../../../components/ui/BotoesExportacao.vue";
 import ListaAulasPendentes from "../../../components/ui/ListaAulasPendentes.vue";
+import CartaoItem from "../../../components/ui/CartaoItem.vue";
 
 import { useAsync } from "../../../aplicacao/composables/useAsync";
+import { usarTelaCompacta } from "../../../aplicacao/composables/usarTelaCompacta";
 import {
   campoData,
   campoDecimal,
@@ -47,6 +49,7 @@ import {
 import type { DepartamentoVM } from "../../../aplicacao/modelos/dtos";
 import { textoRegraAcompanhamento } from "../../../aplicacao/dominio/acompanhamento";
 import { comTextoSaida, textoSaida } from "../../../aplicacao/dominio/saidaMatricula";
+import { plural } from "../../../aplicacao/dominio/plural";
 
 type FrequenciaVM = Awaited<ReturnType<typeof obterFrequenciaTurma>>;
 type AcompanhamentoVM = Awaited<ReturnType<typeof obterPainelAcompanhamento>>;
@@ -57,9 +60,11 @@ const { carregando, erro, run, clearErrors } = useAsync();
 const turmas = ref<DepartamentoVM[]>([]);
 const turmaSelecionadaId = ref<number | null>(null);
 
-// Período padrão: dos últimos 30 dias até hoje.
+// Período padrão: os últimos 90 dias até hoje, a mesma janela do Painel e da Minha
+// frequência (revisão de usabilidade, 13/12/2026: antes eram 30 dias pelo menu e 90 pelo
+// Painel, e o mesmo aluno podia aparecer crítico num e não no outro).
 const HOJE = new Date();
-const INICIO_PADRAO = new Date(HOJE.getFullYear(), HOJE.getMonth(), HOJE.getDate() - 30);
+const INICIO_PADRAO = new Date(HOJE.getFullYear(), HOJE.getMonth(), HOJE.getDate() - 90);
 const FIM_PADRAO = new Date(HOJE.getFullYear(), HOJE.getMonth(), HOJE.getDate());
 
 const dataInicio = ref<Date | null>(INICIO_PADRAO);
@@ -68,12 +73,14 @@ const dataFim = ref<Date | null>(FIM_PADRAO);
 const autenticacao = usarAutenticacaoStore();
 const isAdministrativo = computed(() => autenticacao.isAdministrativo);
 
-// Ajuste D4: o Professor não tem a aba Resumo do dia, então o subtítulo não a cita.
-const subtituloPagina = computed(() =>
-  isAdministrativo.value
-    ? "Frequência da turma, acompanhamento, ranking de faltas e resumo do dia"
-    : "Frequência da turma, acompanhamento e ranking de faltas",
-);
+// Revisão de usabilidade (13/12/2026): no celular as tabelas viram cartões. A tabela
+// continua montada (escondida), porque o CSV é gerado por ela.
+const compacta = usarTelaCompacta();
+
+// Ajuste de 14/12/2026: no Acompanhamento o Buscar fecha o formulário. No computador fica no
+// fim da linha dos critérios, na coluna depois de "Até"; no celular, depois da frase da regra,
+// na largura toda. Nas outras abas continua no fim da linha de Turma, De e Até.
+const buscarNosCriterios = computed(() => abaAtiva.value === "acompanhamento");
 
 const resumo = ref<ResumoDiaVM | null>(null);
 const dataResumo = ref<Date | null>(FIM_PADRAO);
@@ -126,7 +133,9 @@ if (dataInicio.value && dataFim.value && dataFim.value < dataInicio.value) {
   dataFim.value = FIM_PADRAO;
 }
 
-// Corretiva G5: a regra aplicada, com os valores digitados, fica escrita abaixo dos filtros.
+const comoCalculadoAberto = ref(false);
+
+// Corretiva G5: a regra aplicada, com os valores digitados, fica escrita nos filtros.
 const regraAcompanhamento = computed(() =>
   textoRegraAcompanhamento(
     limiarAtencao.value,
@@ -157,6 +166,11 @@ function textoMotivos(motivos: string[] | null | undefined): string {
   return (motivos ?? [])
     .map((m, i) => (i === 0 ? m : m.charAt(0).toLocaleLowerCase("pt-BR") + m.slice(1)))
     .join(", ");
+}
+
+// Sem aula Consolidada no período não há percentual: o traço, nunca 0%.
+function percentualOuTraco(v: number | null | undefined, totalAulas: number | null | undefined): string {
+  return Number(totalAulas ?? 0) === 0 ? "—" : formatarPercentual(v);
 }
 
 function formatarPercentual(v: number | null | undefined): string {
@@ -275,7 +289,7 @@ const dadosGraficoSituacao = computed(() => {
   );
 
   return {
-    labels: ["Crítico", "Atenção", "Regulares"],
+    labels: ["Críticos", "Em atenção", "Regulares"],
     datasets: [
       {
         data: [painel.totalCritico, painel.totalAtencao, regulares],
@@ -343,10 +357,51 @@ const opcoesGraficoRanking: any = {
   plugins: { legend: { display: false } },
 };
 
-// Soma das aulas Em aberto das turmas na data (inclui as de hoje, que ainda não são pendentes).
-const totalAulasEmAbertoResumo = computed(() =>
-  (resumo.value?.turmas ?? []).reduce((acc, t) => acc + t.aulasEmAberto, 0),
+// Revisão de usabilidade (13/12/2026): sem nenhuma aula Consolidada no período, a tela não
+// afirma o que não sabe (antes, gráfico 100% "Regulares" e mensagem verde de que ninguém
+// estava em atenção). Mostra uma mensagem neutra, e a lista de pendentes continua.
+const MENSAGEM_SEM_AULAS =
+  "Ainda não há aulas Consolidadas neste período. Os números aparecem depois que a chamada for fechada.";
+const frequenciaSemAulas = computed(() => !!frequencia.value && Number(frequencia.value.totalAulas) === 0);
+const acompanhamentoSemAulas = computed(
+  () => !!acompanhamento.value && Number(acompanhamento.value.totalAulas) === 0,
 );
+
+const tituloRanking = computed(() => {
+  const n = itensRankingOrdenados.value.length;
+  return n === 1 ? "O aluno com mais faltas no período" : `Os ${n} alunos com mais faltas no período`;
+});
+
+// Resumo do dia: as três contagens de aula numa linha só (RNF 38.4 continua atendido).
+const textoAulasDoDia = computed(() => {
+  const r = resumo.value;
+  if (!r) return "";
+  return [
+    plural(r.totalAulasConsolidadas, "Consolidada", "Consolidadas"),
+    plural(r.totalAulasNaoRealizadas, "Não realizada", "Não realizadas"),
+    plural(r.totalAulasPendentes, "pendente de fechamento", "pendentes de fechamento"),
+  ].join(" · ");
+});
+
+// Turma sem aula Consolidada na data: os números mostram o traço, não zeros.
+function semAulaConsolidada(t: { aulasConsolidadas: number }): boolean {
+  return Number(t.aulasConsolidadas) === 0;
+}
+
+function numeroOuTraco(valor: number, t: { aulasConsolidadas: number }): string {
+  return semAulaConsolidada(t) ? "—" : String(valor);
+}
+
+// Há resultado na aba aberta: a barra com Imprimir aparece (só para a gestão). Ajuste de
+// 14/12/2026: sem aula Consolidada no período (ou na data), não há o que imprimir.
+const temResultado = computed(() => {
+  if (abaAtiva.value === "resumo") return !!resumo.value && Number(resumo.value.totalAulasConsolidadas) > 0;
+  if (abaAtiva.value === "acompanhamento") return !!acompanhamento.value && !acompanhamentoSemAulas.value;
+  if (abaAtiva.value === "ranking") {
+    return !!ranking.value && ranking.value.itens.some((i: any) => Number(i.totalAulas ?? 0) > 0);
+  }
+  return !!frequencia.value && !frequenciaSemAulas.value;
+});
 
 const alturaGraficoRanking = computed(() => {
   const quantidade = itensRankingOrdenados.value.length;
@@ -480,28 +535,7 @@ onMounted(async () => {
 
 <template>
   <div class="page-container pagina-relatorios">
-    <PageHeader
-      titulo="Relatórios EBD"
-      :subtitulo="subtituloPagina"
-    >
-      <template #acoes>
-        <div class="acoes-cabecalho nao-imprimir">
-          <BotoesExportacao
-            :csv="false"
-            imprimir
-            :desabilitado="carregando"
-            @imprimir="imprimir"
-          />
-          <Button
-            label="Buscar"
-            icon="pi pi-search"
-            :loading="carregando"
-            :disabled="!podeBuscar"
-            @click="buscar"
-          />
-        </div>
-      </template>
-    </PageHeader>
+    <PageHeader titulo="Relatórios EBD" />
 
     <div class="apenas-impressao cabecalho-impressao">
       <strong>KoinoniaHub · Relatórios EBD</strong>
@@ -517,659 +551,519 @@ onMounted(async () => {
 
     <InlineMessage :texto="erro" tipo="erro" />
 
-    <div class="filtros-relatorios nao-imprimir">
-      <template v-if="abaAtiva !== 'resumo'">
-        <div class="filtro-campo filtro-turma">
-          <label id="relatorio-filtro-turma-rotulo" for="relatorio-filtro-turma"
-            >Turma</label
-          >
-          <Dropdown
-            v-model="turmaSelecionadaId"
-            :options="turmas"
-            optionLabel="nome"
-            optionValue="id"
-            placeholder="Selecione..."
-            filter
-            labelId="relatorio-filtro-turma"
-            ariaLabelledby="relatorio-filtro-turma-rotulo"
-            data-testid="relatorio-turma"
-          />
-        </div>
+    <!-- Revisão de usabilidade (13/12/2026): primeiro o relatório (as abas), depois os
+         campos dele e o Buscar no fim, perto dos campos; o resultado vem depois. No
+         celular as abas ficam em grade de duas colunas e nenhuma é cortada. -->
+    <Tabs v-model:value="abaAtiva" class="relatorios-abas">
+      <TabList class="nao-imprimir">
+        <Tab value="frequencia">Frequência da turma</Tab>
+        <Tab value="acompanhamento">Acompanhamento</Tab>
+        <Tab value="ranking">Ranking de faltas</Tab>
+        <Tab v-if="isAdministrativo" value="resumo">Resumo do dia</Tab>
+      </TabList>
 
-        <div class="filtro-campo">
-          <label for="relatorio-filtro-data-inicio">Data início</label>
-          <Calendar
-            v-model="dataInicio"
-            dateFormat="dd/mm/yy"
-            showIcon
-            inputId="relatorio-filtro-data-inicio"
-          />
-        </div>
+      <div
+        class="filtros-relatorios nao-imprimir"
+        :class="{ 'filtros-em-grade': abaAtiva === 'acompanhamento' }"
+      >
+        <template v-if="abaAtiva !== 'resumo'">
+          <div class="filtro-campo filtro-turma">
+            <label id="relatorio-filtro-turma-rotulo" for="relatorio-filtro-turma">Turma</label>
+            <Dropdown
+              v-model="turmaSelecionadaId"
+              :options="turmas"
+              optionLabel="nome"
+              optionValue="id"
+              placeholder="Selecione..."
+              :filter="turmas.length > 10"
+              labelId="relatorio-filtro-turma"
+              ariaLabelledby="relatorio-filtro-turma-rotulo"
+              data-testid="relatorio-turma"
+            />
+          </div>
 
-        <div class="filtro-campo">
-          <label for="relatorio-filtro-data-fim">Data fim</label>
-          <Calendar
-            v-model="dataFim"
-            dateFormat="dd/mm/yy"
-            showIcon
-            inputId="relatorio-filtro-data-fim"
-          />
-        </div>
-      </template>
+          <div class="filtro-campo">
+            <label for="relatorio-filtro-data-inicio">De</label>
+            <Calendar v-model="dataInicio" dateFormat="dd/mm/yy" showIcon inputId="relatorio-filtro-data-inicio" />
+          </div>
 
-      <template v-if="abaAtiva === 'resumo'">
-        <div class="filtro-campo">
+          <div class="filtro-campo">
+            <label for="relatorio-filtro-data-fim">Até</label>
+            <Calendar v-model="dataFim" dateFormat="dd/mm/yy" showIcon inputId="relatorio-filtro-data-fim" />
+          </div>
+        </template>
+
+        <div v-if="abaAtiva === 'resumo'" class="filtro-campo">
           <label for="relatorio-filtro-data-resumo">Data</label>
-          <Calendar
-            v-model="dataResumo"
-            dateFormat="dd/mm/yy"
-            showIcon
-            inputId="relatorio-filtro-data-resumo"
+          <Calendar v-model="dataResumo" dateFormat="dd/mm/yy" showIcon inputId="relatorio-filtro-data-resumo" />
+        </div>
+
+        <div v-if="abaAtiva === 'ranking'" class="filtro-campo">
+          <label for="relatorio-filtro-top-ranking">Quantos alunos mostrar</label>
+          <InputNumber v-model="topRanking" :min="1" :max="100" inputId="relatorio-filtro-top-ranking" />
+        </div>
+
+        <!-- No Acompanhamento, no computador, o Buscar vai para o fim da linha dos critérios. -->
+        <div v-if="!buscarNosCriterios" class="filtro-buscar">
+          <Button
+            label="Buscar"
+            icon="pi pi-search"
+            :loading="carregando"
+            :disabled="!podeBuscar"
+            data-testid="relatorio-buscar"
+            @click="buscar"
           />
         </div>
-      </template>
+      </div>
 
-      <template v-if="abaAtiva === 'acompanhamento'">
-        <div class="filtro-campo">
-          <label for="relatorio-filtro-limiar-atencao" data-testid="relatorio-limiar-atencao-rotulo">Atenção se frequência ≤ (%)</label>
-          <InputNumber
-            v-model="limiarAtencao"
-            :min="0"
-            :max="100"
-            suffix=" %"
-            inputId="relatorio-filtro-limiar-atencao"
+      <!-- RF36: os três critérios do Acompanhamento ficam sempre à vista, numa linha própria
+           abaixo dos filtros, com a regra em uso embaixo (ajuste de 14/12/2026: antes ficavam
+           recolhidos atrás de "Alterar" e, abertos, empurravam Turma, De e Até para baixo). -->
+      <!-- Ajuste visual de 14/12/2026: os critérios ganham o título "Critérios de alerta" e
+           ficam nas mesmas colunas de Turma, De e Até, com o Buscar na coluna seguinte; a frase
+           da regra fica só sob os três campos. No celular, o Buscar vem por último. -->
+      <section
+        v-if="abaAtiva === 'acompanhamento'"
+        class="criterios-linha"
+        aria-labelledby="relatorio-criterios-titulo"
+        data-testid="relatorio-criterios"
+      >
+        <h3 id="relatorio-criterios-titulo" class="criterios-titulo nao-imprimir">Critérios de alerta</h3>
+        <div class="criterios-campos filtros-em-grade nao-imprimir">
+          <div class="filtro-campo">
+            <label for="relatorio-filtro-limiar-atencao" data-testid="relatorio-limiar-atencao-rotulo">Atenção: frequência até</label>
+            <InputNumber v-model="limiarAtencao" :min="0" :max="100" suffix="%" inputId="relatorio-filtro-limiar-atencao" />
+          </div>
+          <div class="filtro-campo">
+            <label for="relatorio-filtro-limiar-critico" data-testid="relatorio-limiar-critico-rotulo">Crítico: frequência até</label>
+            <InputNumber v-model="limiarCritico" :min="0" :max="100" suffix="%" inputId="relatorio-filtro-limiar-critico" />
+          </div>
+          <div class="filtro-campo">
+            <label for="relatorio-filtro-faltas-seguidas" data-testid="relatorio-faltas-seguidas-rotulo">Crítico: faltas seguidas</label>
+            <InputNumber
+              v-model="faltasConsecutivasCritico"
+              :min="1"
+              :max="50"
+              suffix=" ou mais"
+              inputId="relatorio-filtro-faltas-seguidas"
+            />
+          </div>
+          <div v-if="buscarNosCriterios && !compacta" class="filtro-buscar">
+            <Button
+              label="Buscar"
+              icon="pi pi-search"
+              :loading="carregando"
+              :disabled="!podeBuscar"
+              data-testid="relatorio-buscar"
+              @click="buscar"
+            />
+          </div>
+        </div>
+        <p class="criterios-regra" data-testid="relatorio-acompanhamento-regra">{{ regraAcompanhamento }}</p>
+        <div v-if="buscarNosCriterios && compacta" class="filtro-buscar">
+          <Button
+            label="Buscar"
+            icon="pi pi-search"
+            :loading="carregando"
+            :disabled="!podeBuscar"
+            data-testid="relatorio-buscar"
+            @click="buscar"
           />
         </div>
-        <div class="filtro-campo">
-          <label for="relatorio-filtro-limiar-critico" data-testid="relatorio-limiar-critico-rotulo">Crítico se frequência ≤ (%)</label>
-          <InputNumber
-            v-model="limiarCritico"
-            :min="0"
-            :max="100"
-            suffix=" %"
-            inputId="relatorio-filtro-limiar-critico"
-          />
-        </div>
-        <div class="filtro-campo">
-          <label for="relatorio-filtro-faltas-seguidas" data-testid="relatorio-faltas-seguidas-rotulo">Crítico se faltas seguidas ≥</label>
-          <InputNumber
-            v-model="faltasConsecutivasCritico"
-            :min="1"
-            :max="50"
-            inputId="relatorio-filtro-faltas-seguidas"
-          />
-        </div>
-      </template>
+      </section>
 
-      <template v-if="abaAtiva === 'ranking'">
-        <div class="filtro-campo">
-          <label for="relatorio-filtro-top-ranking">Qtd. no ranking (top)</label>
-          <InputNumber
-            v-model="topRanking"
-            :min="1"
-            :max="100"
-            inputId="relatorio-filtro-top-ranking"
-          />
-        </div>
-      </template>
-    </div>
-
-    <p
-      v-if="abaAtiva === 'acompanhamento'"
-      class="regra-acompanhamento"
-      data-testid="relatorio-acompanhamento-regra"
-    >
-      {{ regraAcompanhamento }}
-    </p>
-
-    <LoadingOverlay :loading="carregando" texto="Gerando relatório...">
-      <Tabs v-model:value="abaAtiva">
-        <TabList class="nao-imprimir">
-          <Tab value="frequencia">Frequência da turma</Tab>
-          <Tab value="acompanhamento">Acompanhamento</Tab>
-          <Tab value="ranking">Ranking de faltas</Tab>
-          <Tab v-if="isAdministrativo" value="resumo">Resumo do dia</Tab>
-        </TabList>
-
+      <LoadingOverlay :loading="carregando" texto="Gerando relatório...">
         <TabPanels>
           <TabPanel value="frequencia">
             <div v-if="frequencia" class="conteudo-relatorio">
               <div class="linha-indicadores">
+                <CardIndicador rotulo="Aulas Consolidadas" :valor="frequencia.totalAulas" icone="pi pi-calendar" data-testid="relatorio-total-aulas" />
+                <CardIndicador rotulo="Alunos" :valor="frequencia.totalAlunos" icone="pi pi-users" />
+                <CardIndicador rotulo="Presenças" :valor="frequencia.totalPresentes" icone="pi pi-check-circle" tom="sucesso" data-testid="relatorio-total-presentes" />
                 <CardIndicador
-                  rotulo="Aulas consolidadas"
-                  :valor="frequencia.totalAulas"
-                  icone="pi pi-calendar"
-                  data-testid="relatorio-total-aulas"
-                />
-                <CardIndicador
-                  rotulo="Alunos"
-                  :valor="frequencia.totalAlunos"
-                  icone="pi pi-users"
-                />
-                <CardIndicador
-                  rotulo="Presenças"
-                  :valor="frequencia.totalPresentes"
-                  icone="pi pi-check-circle"
-                  tom="sucesso"
-                  data-testid="relatorio-total-presentes"
-                />
-                <CardIndicador
-                  rotulo="% Presença geral"
-                  :valor="
-                    formatarPercentual(frequencia.percentualPresencaGeral)
-                  "
+                  rotulo="Frequência geral"
+                  :valor="percentualOuTraco(frequencia.percentualPresencaGeral, frequencia.totalAulas)"
                   icone="pi pi-chart-line"
+                  data-testid="relatorio-frequencia-geral"
                 />
               </div>
 
               <ListaAulasPendentes :aulas="frequencia.aulasPendentes" />
 
-              <div v-if="frequencia.aulas.length" class="card-bloco">
-                <h3 class="titulo-secao">Evolução da presença por aula</h3>
-                <div class="grafico-area">
-                  <Chart
-                    type="line"
-                    class="grafico"
-                    :data="dadosGraficoAulas"
-                    :options="opcoesGraficoAulas"
-                  />
-                </div>
-              </div>
+              <InlineMessage v-if="frequenciaSemAulas" :texto="MENSAGEM_SEM_AULAS" tipo="info" data-testid="relatorio-sem-aulas" />
 
-              <div class="card-bloco">
-                <div class="secao-cabecalho">
-                  <h3 class="titulo-secao">Alunos</h3>
-                  <BotoesExportacao @csv="exportarCsv(tabelaAlunosRef)" />
+              <template v-else>
+                <div v-if="frequencia.aulas.length" class="card-bloco">
+                  <h3 class="titulo-secao">Evolução da presença por aula</h3>
+                  <div class="grafico-area">
+                    <Chart type="line" class="grafico" :data="dadosGraficoAulas" :options="opcoesGraficoAulas" />
+                  </div>
                 </div>
-                <DataTable
-                  ref="tabelaAlunosRef"
-                  :value="alunosFrequencia"
-                  paginator
-                  :rows="10"
-                  rowHover
-                  dataKey="matriculaId"
-                  responsiveLayout="scroll"
-                  :exportFilename="nomeArquivo('frequencia-alunos')"
-                >
-                  <Column field="nomeAluno" header="Aluno" sortable>
-                    <template #body="{ data }">
-                      <span>{{ data.nomeAluno }}</span>
-                      <Tag
-                        v-if="textoSaida(data)"
-                        class="tag-saida"
-                        severity="secondary"
-                        :value="textoSaida(data) ?? ''"
-                        data-testid="frequencia-aluno-saida"
-                      />
-                    </template>
-                  </Column>
-                  <!-- Só no CSV: a etiqueta "Saiu em" da coluna Aluno não é exportada. -->
-                  <Column field="saida" header="Saída" hidden />
-                  <Column
-                    field="presentes"
-                    header="Presenças"
-                    style="width: 120px"
-                    sortable
-                  />
-                  <Column
-                    field="ausentesMarcados"
-                    header="Faltas"
-                    style="width: 110px"
-                    sortable
-                  />
-                  <Column
-                    field="percentualPresenca"
-                    header="% Presença"
-                    style="width: 220px"
-                    sortable
-                    :exportable="false"
+
+                <div class="card-bloco">
+                  <div class="secao-cabecalho">
+                    <h3 class="titulo-secao">Alunos</h3>
+                    <BotoesExportacao @csv="exportarCsv(tabelaAlunosRef)" />
+                  </div>
+                  <div v-if="compacta" class="lista-cartoes" data-testid="frequencia-alunos-cartoes">
+                    <CartaoItem v-for="a in alunosFrequencia" :key="a.matriculaId" :titulo="a.nomeAluno">
+                      <template #chips>
+                        <span class="chip-numero">{{ percentualOuTraco(a.percentualPresenca, a.totalAulas) }}</span>
+                      </template>
+                      <!-- Ajuste de 14/12/2026: "Saiu em" na linha de baixo (ao lado do nome, o
+                           nome ficava com uma palavra por linha). -->
+                      <template #meta>
+                        <div v-if="textoSaida(a)" class="cartao-saida">
+                          <Tag severity="secondary" :value="textoSaida(a) ?? ''" data-testid="frequencia-cartao-saida" />
+                        </div>
+                        {{ plural(a.presentes, "presença", "presenças") }} · {{ plural(a.ausentesMarcados, "falta", "faltas") }}
+                      </template>
+                    </CartaoItem>
+                  </div>
+                  <DataTable
+                    v-show="!compacta"
+                    ref="tabelaAlunosRef"
+                    :value="alunosFrequencia"
+                    paginator
+                    :rows="10"
+                    :alwaysShowPaginator="false"
+                    rowHover
+                    dataKey="matriculaId"
+                    responsiveLayout="scroll"
+                    :exportFilename="nomeArquivo('frequencia-alunos')"
                   >
-                    <template #body="{ data }">
-                      <span
-                        v-if="semAulasNoPeriodo(data)"
-                        class="sem-aulas"
-                        title="Sem aulas no período"
-                        data-testid="frequencia-aluno-sem-aulas"
-                        >—</span
-                      >
-                      <div v-else class="celula-presenca">
-                        <ProgressBar
-                          class="barra-presenca"
-                          :value="Number(data.percentualPresenca ?? 0)"
-                          :showValue="false"
+                    <template #empty>Nenhum aluno com aula Consolidada no período.</template>
+                    <Column field="nomeAluno" header="Aluno" sortable>
+                      <template #body="{ data }">
+                        <span>{{ data.nomeAluno }}</span>
+                        <Tag
+                          v-if="textoSaida(data)"
+                          class="tag-saida"
+                          severity="secondary"
+                          :value="textoSaida(data) ?? ''"
+                          data-testid="frequencia-aluno-saida"
                         />
-                        <span>{{
-                          formatarPercentual(data.percentualPresenca)
-                        }}</span>
-                      </div>
-                    </template>
-                  </Column>
-                  <!-- Só no CSV: o percentual como na tela, com o traço de quem não teve aula. -->
-                  <Column field="percentualCsv" header="% Presença" hidden />
-                </DataTable>
-              </div>
-
-              <div class="card-bloco">
-                <div class="secao-cabecalho">
-                  <h3 class="titulo-secao">Aulas</h3>
-                  <BotoesExportacao @csv="exportarCsv(tabelaAulasRef)" />
+                      </template>
+                    </Column>
+                    <!-- Só no CSV: a etiqueta "Saiu em" da coluna Aluno não é exportada. -->
+                    <Column field="saida" header="Saída" hidden />
+                    <Column field="presentes" header="Presenças" style="width: 120px" sortable />
+                    <Column field="ausentesMarcados" header="Faltas" style="width: 110px" sortable />
+                    <Column field="percentualPresenca" header="Frequência" style="width: 220px" sortable :exportable="false">
+                      <template #body="{ data }">
+                        <span
+                          v-if="semAulasNoPeriodo(data)"
+                          class="sem-aulas"
+                          title="Sem aulas no período"
+                          data-testid="frequencia-aluno-sem-aulas"
+                          >—</span
+                        >
+                        <div v-else class="celula-presenca">
+                          <ProgressBar class="barra-presenca" :value="Number(data.percentualPresenca ?? 0)" :showValue="false" />
+                          <span>{{ formatarPercentual(data.percentualPresenca) }}</span>
+                        </div>
+                      </template>
+                    </Column>
+                    <!-- Só no CSV: o percentual como na tela, com o traço de quem não teve aula. -->
+                    <Column field="percentualCsv" header="Frequência" hidden />
+                  </DataTable>
                 </div>
-                <DataTable
-                  ref="tabelaAulasRef"
-                  :value="frequencia.aulas"
-                  paginator
-                  :rows="10"
-                  rowHover
-                  dataKey="aulaId"
-                  responsiveLayout="scroll"
-                  :exportFilename="nomeArquivo('frequencia-aulas')"
-                  data-testid="relatorio-frequencia-aulas"
-                >
-                  <Column
-                    field="data"
-                    header="Data"
-                    style="width: 120px"
-                    sortable
+
+                <div class="card-bloco" data-testid="relatorio-frequencia-aulas">
+                  <div class="secao-cabecalho">
+                    <h3 class="titulo-secao">Aulas</h3>
+                    <BotoesExportacao @csv="exportarCsv(tabelaAulasRef)" />
+                  </div>
+                  <div v-if="compacta" class="lista-cartoes">
+                    <CartaoItem v-for="a in frequencia.aulas" :key="a.aulaId" :titulo="formatarData(a.data)">
+                      <template #chips><span class="chip-numero">{{ formatarPercentual(a.percentualPresenca) }}</span></template>
+                      <template #meta>
+                        <span v-if="a.tema">{{ a.tema }}<br /></span>
+                        {{ plural(a.presentes, "presente", "presentes") }} · {{ plural(a.ausentesMarcados, "ausente", "ausentes") }}
+                      </template>
+                    </CartaoItem>
+                  </div>
+                  <DataTable
+                    v-show="!compacta"
+                    ref="tabelaAulasRef"
+                    :value="frequencia.aulas"
+                    paginator
+                    :rows="10"
+                    :alwaysShowPaginator="false"
+                    rowHover
+                    dataKey="aulaId"
+                    responsiveLayout="scroll"
+                    :exportFilename="nomeArquivo('frequencia-aulas')"
                   >
-                    <template #body="{ data }">
-                      {{ formatarData(data.data) }}
-                    </template>
-                  </Column>
-                  <Column field="tema" header="Tema" />
-                  <Column
-                    field="presentes"
-                    header="Presentes"
-                    style="width: 120px"
-                    sortable
-                  />
-                  <Column
-                    field="ausentesMarcados"
-                    header="Ausentes"
-                    style="width: 110px"
-                    sortable
-                  />
-                  <Column
-                    field="percentualPresenca"
-                    header="% Presença"
-                    style="width: 130px"
-                    sortable
-                  >
-                    <template #body="{ data }">
-                      {{ formatarPercentual(data.percentualPresenca) }}
-                    </template>
-                  </Column>
-                </DataTable>
-              </div>
+                    <template #empty>Nenhuma aula Consolidada no período.</template>
+                    <Column field="data" header="Data" style="width: 120px" sortable>
+                      <template #body="{ data }">{{ formatarData(data.data) }}</template>
+                    </Column>
+                    <Column field="tema" header="Tema" />
+                    <Column field="presentes" header="Presentes" style="width: 120px" sortable />
+                    <Column field="ausentesMarcados" header="Ausentes" style="width: 110px" sortable />
+                    <Column field="percentualPresenca" header="Frequência" style="width: 130px" sortable>
+                      <template #body="{ data }">{{ formatarPercentual(data.percentualPresenca) }}</template>
+                    </Column>
+                  </DataTable>
+                </div>
+              </template>
             </div>
 
-            <InlineMessage
-              v-else
-              texto="Selecione uma turma para gerar o relatório de frequência."
-              tipo="info"
-            />
+            <InlineMessage v-else texto="Selecione uma turma para gerar o relatório de frequência." tipo="info" />
           </TabPanel>
 
           <TabPanel value="acompanhamento">
-            <!-- Corretiva G5: o que o relatório é, conforme RelatorioEbdServico
-                 (ObterPainelAcompanhamentoAsync). Sai também na impressão. -->
-            <p
-              v-if="abaAtiva === 'acompanhamento'"
-              class="descricao-acompanhamento"
-              data-testid="relatorio-acompanhamento-descricao"
-            >
-              Este relatório aponta os alunos que precisam de acompanhamento: para cada
-              aluno com matrícula ativa na turma, no período escolhido, calcula a frequência
-              (presenças divididas pelas aulas consolidadas em que o aluno tem chamada
-              registrada) e as faltas seguidas mais recentes (contadas da última aula
-              consolidada para trás, até a última presença), e classifica em Crítico,
-              Atenção ou regular. A lista mostra só Crítico e Atenção. Ajuste os limiares
-              conforme o critério da igreja.
-            </p>
+            <!-- Uma frase do que o relatório mostra; o cálculo fica em "Como é calculado",
+                 que abre no lugar e sai sempre na impressão. -->
+            <div v-if="abaAtiva === 'acompanhamento'" class="descricao-acompanhamento">
+              <p data-testid="relatorio-acompanhamento-descricao">
+                Mostra os alunos em Atenção ou Crítico no período. Só contam as aulas Consolidadas.
+              </p>
+              <button
+                type="button"
+                class="botao-texto nao-imprimir"
+                :aria-expanded="comoCalculadoAberto"
+                aria-controls="relatorio-como-calculado"
+                data-testid="relatorio-como-calculado-botao"
+                @click="comoCalculadoAberto = !comoCalculadoAberto"
+              >
+                {{ comoCalculadoAberto ? "Fechar como é calculado ▴" : "Como é calculado ▸" }}
+              </button>
+              <p v-show="comoCalculadoAberto" id="relatorio-como-calculado" class="como-calculado" data-testid="relatorio-como-calculado">
+                Frequência: presenças divididas pelas aulas Consolidadas em que o aluno tem chamada. Faltas seguidas:
+                contadas da aula mais recente para trás, até a última presença.
+              </p>
+            </div>
             <div v-if="acompanhamento" class="conteudo-relatorio">
-              <div class="linha-indicadores">
-                <CardIndicador
-                  rotulo="Críticos"
-                  :valor="acompanhamento.totalCritico"
-                  icone="pi pi-exclamation-triangle"
-                  tom="perigo"
-                />
-                <CardIndicador
-                  rotulo="Em atenção"
-                  :valor="acompanhamento.totalAtencao"
-                  icone="pi pi-flag"
-                  tom="alerta"
-                />
-                <CardIndicador
-                  rotulo="Alunos analisados"
-                  :valor="acompanhamento.totalAlunos"
-                  icone="pi pi-users"
-                />
-                <CardIndicador
-                  rotulo="Aulas consolidadas"
-                  :valor="acompanhamento.totalAulas"
-                  icone="pi pi-calendar"
-                />
-              </div>
-
               <ListaAulasPendentes :aulas="acompanhamento.aulasPendentes" />
 
-              <div
-                v-if="dadosGraficoSituacao && acompanhamento.totalAlunos > 0"
-                class="card-bloco"
-              >
-                <h3 class="titulo-secao">Distribuição da turma por situação</h3>
-                <div class="grafico-area grafico-rosca">
-                  <Chart
-                    type="doughnut"
-                    class="grafico"
-                    :data="dadosGraficoSituacao"
-                    :options="opcoesGraficoSituacao"
-                  />
-                </div>
-              </div>
+              <InlineMessage v-if="acompanhamentoSemAulas" :texto="MENSAGEM_SEM_AULAS" tipo="info" data-testid="relatorio-sem-aulas" />
 
-              <InlineMessage
-                v-if="acompanhamento.alunos.length === 0"
-                texto="Nenhum aluno em situação de atenção no período."
-                tipo="sucesso"
-              />
-
-              <div v-else class="card-bloco">
-                <div class="secao-cabecalho">
-                  <h3 class="titulo-secao">Alunos em atenção</h3>
-                  <BotoesExportacao
-                    @csv="exportarCsv(tabelaAcompanhamentoRef)"
-                  />
+              <template v-else>
+                <div class="linha-indicadores">
+                  <CardIndicador rotulo="Críticos" :valor="acompanhamento.totalCritico" icone="pi pi-exclamation-triangle" tom="perigo" />
+                  <CardIndicador rotulo="Em atenção" :valor="acompanhamento.totalAtencao" icone="pi pi-flag" tom="alerta" />
                 </div>
-                <DataTable
-                  ref="tabelaAcompanhamentoRef"
-                  :value="acompanhamento.alunos"
-                  paginator
-                  :rows="10"
-                  rowHover
-                  dataKey="matriculaId"
-                  responsiveLayout="scroll"
-                  :exportFilename="nomeArquivo('acompanhamento')"
-                >
-                  <Column field="nomeAluno" header="Aluno" sortable />
-                  <Column
-                    field="classificacao"
-                    header="Situação"
-                    style="width: 120px"
-                    sortable
-                  >
-                    <template #body="{ data }">
-                      <Tag
-                        :severity="corClassificacao(data.classificacao)"
-                        :value="rotuloClassificacao(data.classificacao)"
-                      />
-                    </template>
-                  </Column>
-                  <Column
-                    field="percentualPresenca"
-                    header="% Presença"
-                    style="width: 120px"
-                    sortable
-                  >
-                    <template #body="{ data }">
-                      {{ formatarPercentual(data.percentualPresenca) }}
-                    </template>
-                  </Column>
-                  <Column
-                    field="faltasConsecutivas"
-                    header="Faltas seguidas"
-                    style="width: 140px"
-                    sortable
+                <p class="linha-resumo" data-testid="relatorio-acompanhamento-base">
+                  {{ plural(acompanhamento.totalAlunos, "aluno analisado", "alunos analisados") }} em
+                  {{ plural(acompanhamento.totalAulas, "aula Consolidada", "aulas Consolidadas") }}.
+                </p>
+
+                <div class="acompanhamento-resultado">
+                  <InlineMessage
+                    v-if="acompanhamento.alunos.length === 0"
+                    texto="Nenhum aluno em Atenção ou Crítico no período."
+                    tipo="sucesso"
                   />
-                  <Column
-                    field="dataUltimaPresenca"
-                    header="Última presença"
-                    style="width: 140px"
-                    sortable
-                  >
-                    <template #body="{ data }">
-                      {{ formatarData(data.dataUltimaPresenca) }}
-                    </template>
-                  </Column>
-                  <Column field="motivos" header="Motivos">
-                    <template #body="{ data }">
-                      {{ textoMotivos(data.motivos) }}
-                    </template>
-                  </Column>
-                </DataTable>
-              </div>
+
+                  <div v-else class="card-bloco bloco-tabela-acompanhamento">
+                    <div class="secao-cabecalho">
+                      <h3 class="titulo-secao">Alunos a acompanhar</h3>
+                      <BotoesExportacao @csv="exportarCsv(tabelaAcompanhamentoRef)" />
+                    </div>
+                    <div v-if="compacta" class="lista-cartoes" data-testid="acompanhamento-cartoes">
+                      <CartaoItem v-for="a in acompanhamento.alunos" :key="a.matriculaId" :titulo="a.nomeAluno">
+                        <template #chips><Tag :severity="corClassificacao(a.classificacao)" :value="rotuloClassificacao(a.classificacao)" /></template>
+                        <template #meta>
+                          {{ formatarPercentual(a.percentualPresenca) }} · {{ plural(a.faltasConsecutivas, "falta seguida", "faltas seguidas") }} ·
+                          última presença {{ formatarData(a.dataUltimaPresenca) }}
+                          <span v-if="textoMotivos(a.motivos)"><br />{{ textoMotivos(a.motivos) }}</span>
+                        </template>
+                      </CartaoItem>
+                    </div>
+                    <DataTable
+                      v-show="!compacta"
+                      ref="tabelaAcompanhamentoRef"
+                      :value="acompanhamento.alunos"
+                      paginator
+                      :rows="10"
+                      :alwaysShowPaginator="false"
+                      rowHover
+                      dataKey="matriculaId"
+                      responsiveLayout="scroll"
+                      :exportFilename="nomeArquivo('acompanhamento')"
+                    >
+                      <Column field="nomeAluno" header="Aluno" sortable />
+                      <Column field="classificacao" header="Situação" style="width: 120px" sortable>
+                        <template #body="{ data }">
+                          <Tag :severity="corClassificacao(data.classificacao)" :value="rotuloClassificacao(data.classificacao)" />
+                        </template>
+                      </Column>
+                      <Column field="percentualPresenca" header="Frequência" style="width: 120px" sortable>
+                        <template #body="{ data }">{{ formatarPercentual(data.percentualPresenca) }}</template>
+                      </Column>
+                      <Column field="faltasConsecutivas" header="Faltas seguidas" style="width: 140px" sortable />
+                      <Column field="dataUltimaPresenca" header="Última presença" style="width: 140px" sortable>
+                        <template #body="{ data }">{{ formatarData(data.dataUltimaPresenca) }}</template>
+                      </Column>
+                      <Column field="motivos" header="Motivos">
+                        <template #body="{ data }">{{ textoMotivos(data.motivos) }}</template>
+                      </Column>
+                    </DataTable>
+                  </div>
+
+                  <div v-if="dadosGraficoSituacao && acompanhamento.totalAlunos > 0" class="card-bloco bloco-rosca">
+                    <h3 class="titulo-secao">Distribuição da turma</h3>
+                    <div class="grafico-area grafico-rosca">
+                      <Chart type="doughnut" class="grafico" :data="dadosGraficoSituacao" :options="opcoesGraficoSituacao" />
+                    </div>
+                  </div>
+                </div>
+              </template>
             </div>
 
-            <InlineMessage
-              v-else
-              texto="Selecione uma turma para gerar o painel de acompanhamento."
-              tipo="info"
-            />
+            <InlineMessage v-else texto="Selecione uma turma para gerar o painel de acompanhamento." tipo="info" />
           </TabPanel>
 
           <TabPanel v-if="isAdministrativo" value="resumo">
             <div v-if="resumo" class="conteudo-relatorio">
               <div class="linha-indicadores">
-                <CardIndicador
-                  rotulo="Presentes"
-                  :valor="resumo.totalPresentes"
-                  icone="pi pi-check-circle"
-                />
-                <CardIndicador
-                  rotulo="Ausentes"
-                  :valor="resumo.totalAusentes"
-                  icone="pi pi-times-circle"
-                />
-                <CardIndicador
-                  rotulo="Visitantes"
-                  :valor="resumo.totalVisitantes"
-                  icone="pi pi-user-plus"
-                />
-                <CardIndicador
-                  rotulo="Geral do dia"
-                  :valor="resumo.totalPresentes + resumo.totalVisitantes"
-                  icone="pi pi-users"
-                />
-                <CardIndicador
-                  rotulo="Aulas consolidadas"
-                  :valor="resumo.totalAulasConsolidadas"
-                  icone="pi pi-lock"
-                  tom="sucesso"
-                />
-                <CardIndicador
-                  rotulo="Não realizadas"
-                  :valor="resumo.totalAulasNaoRealizadas"
-                  icone="pi pi-ban"
-                />
-                <CardIndicador
-                  rotulo="Pendentes de fechamento"
-                  :valor="resumo.totalAulasPendentes"
-                  icone="pi pi-exclamation-triangle"
-                  :tom="resumo.totalAulasPendentes > 0 ? 'alerta' : 'padrao'"
-                />
+                <CardIndicador rotulo="Presentes" :valor="resumo.totalPresentes" icone="pi pi-check-circle" />
+                <CardIndicador rotulo="Ausentes" :valor="resumo.totalAusentes" icone="pi pi-times-circle" />
+                <CardIndicador rotulo="Visitantes" :valor="resumo.totalVisitantes" icone="pi pi-user-plus" />
+                <CardIndicador rotulo="Total geral" :valor="resumo.totalPresentes + resumo.totalVisitantes" icone="pi pi-users" />
               </div>
 
-              <InlineMessage
-                texto="Os totais consideram apenas aulas Consolidadas. Aulas Não realizadas e aulas em aberto já ocorridas são listadas separadamente."
-                tipo="info"
-              />
+              <p class="linha-resumo" data-testid="resumo-aulas-do-dia">
+                <strong>Aulas do dia:</strong> {{ textoAulasDoDia }}. Só aulas Consolidadas entram nos totais.
+              </p>
 
               <InlineMessage
                 v-if="!resumo.turmas.some((t) => t.temChamada)"
-                texto="Nenhuma aula consolidada com chamada nesta data."
+                texto="Nenhuma aula Consolidada nesta data."
                 tipo="aviso"
               />
 
               <div class="card-bloco">
                 <div class="secao-cabecalho">
-                  <h3 class="titulo-secao">Resumo por turma</h3>
+                  <h3 class="titulo-secao">Por turma</h3>
                   <BotoesExportacao @csv="exportarCsv(tabelaResumoRef)" />
                 </div>
+                <div v-if="compacta" class="lista-cartoes" data-testid="resumo-cartoes">
+                  <CartaoItem v-for="t in resumo.turmas" :key="t.departamentoId" :titulo="t.nome">
+                    <template #chips>
+                      <Tag v-if="t.aulasConsolidadas > 0" :value="plural(t.aulasConsolidadas, 'Consolidada', 'Consolidadas')" severity="success" />
+                      <Tag v-if="t.aulasNaoRealizadas > 0" :value="plural(t.aulasNaoRealizadas, 'Não realizada', 'Não realizadas')" severity="secondary" />
+                      <Tag
+                        v-if="t.aulasEmAberto > 0"
+                        :value="t.pendenteFechamento ? plural(t.aulasEmAberto, 'pendente', 'pendentes') : plural(t.aulasEmAberto, 'em aberto', 'em aberto')"
+                        :severity="t.pendenteFechamento ? 'warn' : 'info'"
+                      />
+                      <Tag v-if="t.aulasConsolidadas + t.aulasNaoRealizadas + t.aulasEmAberto === 0" value="Sem aula" severity="secondary" />
+                    </template>
+                    <template #meta>
+                      <template v-if="semAulaConsolidada(t)">Sem aula Consolidada</template>
+                      <template v-else>
+                        {{ plural(t.presentes, "presente", "presentes") }} · {{ plural(t.ausentes, "ausente", "ausentes") }} ·
+                        {{ plural(t.visitantes, "visitante", "visitantes") }}
+                      </template>
+                    </template>
+                  </CartaoItem>
+                </div>
                 <DataTable
+                  v-show="!compacta"
                   ref="tabelaResumoRef"
                   :value="resumo.turmas"
                   stripedRows
                   exportFilename="resumo-do-dia"
                   responsiveLayout="scroll"
                 >
-                  <Column field="nome" header="Turma" />
-                  <Column
-                    header="Situação das aulas"
-                    style="min-width: 260px"
-                    :exportable="false"
-                  >
+                  <Column field="nome" header="Turma" style="min-width: 200px" />
+                  <Column header="Situação das aulas" style="min-width: 220px" :exportable="false">
                     <template #body="{ data }">
                       <div style="display: flex; gap: 6px; flex-wrap: wrap">
-                        <Tag
-                          v-if="data.aulasConsolidadas > 0"
-                          :value="`${data.aulasConsolidadas} consolidada(s)`"
-                          severity="success"
-                        />
-                        <Tag
-                          v-if="data.aulasNaoRealizadas > 0"
-                          :value="`${data.aulasNaoRealizadas} não realizada(s)`"
-                          severity="secondary"
-                        />
+                        <Tag v-if="data.aulasConsolidadas > 0" :value="plural(data.aulasConsolidadas, 'Consolidada', 'Consolidadas')" severity="success" />
+                        <Tag v-if="data.aulasNaoRealizadas > 0" :value="plural(data.aulasNaoRealizadas, 'Não realizada', 'Não realizadas')" severity="secondary" />
                         <Tag
                           v-if="data.aulasEmAberto > 0"
                           :value="
                             data.pendenteFechamento
-                              ? `${data.aulasEmAberto} pendente(s) de fechamento`
-                              : `${data.aulasEmAberto} em aberto`
+                              ? plural(data.aulasEmAberto, 'pendente de fechamento', 'pendentes de fechamento')
+                              : plural(data.aulasEmAberto, 'em aberto', 'em aberto')
                           "
-                          :severity="
-                            data.pendenteFechamento ? 'warn' : 'info'
-                          "
+                          :severity="data.pendenteFechamento ? 'warn' : 'info'"
                         />
-                        <span
-                          v-if="
-                            data.aulasConsolidadas +
-                              data.aulasNaoRealizadas +
-                              data.aulasEmAberto ===
-                            0
-                          "
-                          style="opacity: 0.6"
-                          >Sem aula</span
-                        >
+                        <span v-if="data.aulasConsolidadas + data.aulasNaoRealizadas + data.aulasEmAberto === 0" style="opacity: 0.7">Sem aula</span>
                       </div>
                     </template>
                   </Column>
-                  <Column
-                    field="aulasConsolidadas"
-                    header="Consolidadas"
-                    style="width: 120px"
-                  />
-                  <Column
-                    field="aulasNaoRealizadas"
-                    header="Não realizadas"
-                    style="width: 130px"
-                  />
-                  <Column
-                    field="aulasEmAberto"
-                    header="Em aberto"
-                    style="width: 110px"
-                  />
-                  <Column
-                    field="presentes"
-                    header="Presentes"
-                    style="width: 110px"
-                  />
-                  <Column
-                    field="ausentes"
-                    header="Ausentes"
-                    style="width: 110px"
-                  />
-                  <Column
-                    field="visitantes"
-                    header="Visitantes"
-                    style="width: 110px"
-                  />
+                  <!-- Só no CSV: as contagens de aula, que na tela já estão nas etiquetas. -->
+                  <Column field="aulasConsolidadas" header="Consolidadas" hidden />
+                  <Column field="aulasNaoRealizadas" header="Não realizadas" hidden />
+                  <Column field="aulasEmAberto" header="Em aberto" hidden />
+                  <Column field="presentes" header="Presentes" style="width: 110px" headerClass="col-num" bodyClass="col-num">
+                    <template #body="{ data }">{{ numeroOuTraco(data.presentes, data) }}</template>
+                  </Column>
+                  <Column field="ausentes" header="Ausentes" style="width: 110px" headerClass="col-num" bodyClass="col-num">
+                    <template #body="{ data }">{{ numeroOuTraco(data.ausentes, data) }}</template>
+                  </Column>
+                  <Column field="visitantes" header="Visitantes" style="width: 110px" headerClass="col-num" bodyClass="col-num">
+                    <template #body="{ data }">{{ numeroOuTraco(data.visitantes, data) }}</template>
+                  </Column>
 
                   <ColumnGroup type="footer">
                     <Row>
-                      <Column
-                        footer="Totais (só aulas Consolidadas)"
-                        :colspan="2"
-                        footerStyle="text-align: right"
-                      />
-                      <Column :footer="String(resumo.totalAulasConsolidadas)" />
-                      <Column
-                        :footer="String(resumo.totalAulasNaoRealizadas)"
-                      />
-                      <Column :footer="String(totalAulasEmAbertoResumo)" />
-                      <Column :footer="String(resumo.totalPresentes)" />
-                      <Column :footer="String(resumo.totalAusentes)" />
-                      <Column :footer="String(resumo.totalVisitantes)" />
+                      <Column footer="Total geral" :colspan="2" />
+                      <Column :footer="String(resumo.totalPresentes)" footerClass="col-num" />
+                      <Column :footer="String(resumo.totalAusentes)" footerClass="col-num" />
+                      <Column :footer="String(resumo.totalVisitantes)" footerClass="col-num" />
                     </Row>
                   </ColumnGroup>
                 </DataTable>
               </div>
 
-              <ListaAulasPendentes
-                :aulas="resumo.aulasPendentes"
-                mostrarTurma
-              />
-              <ListaAulasPendentes
-                :aulas="resumo.aulasNaoRealizadas"
-                tipo="nao-realizadas"
-                mostrarTurma
-              />
+              <ListaAulasPendentes :aulas="resumo.aulasPendentes" mostrarTurma />
+              <ListaAulasPendentes :aulas="resumo.aulasNaoRealizadas" tipo="nao-realizadas" mostrarTurma />
             </div>
 
-            <InlineMessage
-              v-else
-              texto="Selecione a data e clique em Buscar para gerar o resumo do dia."
-              tipo="info"
-            />
+            <InlineMessage v-else texto="Escolha a data e use Buscar." tipo="info" />
           </TabPanel>
 
           <TabPanel value="ranking">
             <div v-if="ranking" class="conteudo-relatorio">
               <ListaAulasPendentes :aulas="ranking.aulasPendentes" />
 
-              <InlineMessage
-                v-if="ranking.itens.length === 0"
-                texto="Nenhuma falta registrada em aula consolidada no período para esta turma."
-                tipo="sucesso"
-              />
+              <InlineMessage v-if="ranking.itens.length === 0" texto="Nenhuma falta em aulas Consolidadas no período." tipo="sucesso" />
 
               <template v-else>
                 <div class="card-bloco">
-                  <h3 class="titulo-secao">
-                    Alunos com mais faltas no período
-                  </h3>
-                  <div
-                    class="grafico-area"
-                    :style="{ height: alturaGraficoRanking }"
-                  >
-                    <Chart
-                      type="bar"
-                      class="grafico"
-                      :data="dadosGraficoRanking"
-                      :options="opcoesGraficoRanking"
-                    />
+                  <h3 class="titulo-secao">{{ tituloRanking }}</h3>
+                  <div class="grafico-area" :style="{ height: alturaGraficoRanking }">
+                    <Chart type="bar" class="grafico" :data="dadosGraficoRanking" :options="opcoesGraficoRanking" />
                   </div>
                 </div>
 
                 <div class="card-bloco">
                   <div class="secao-cabecalho">
-                    <h3 class="titulo-secao">Detalhamento</h3>
+                    <h3 class="titulo-secao">Alunos</h3>
                     <BotoesExportacao @csv="exportarCsv(tabelaRankingRef)" />
                   </div>
+                  <div v-if="compacta" class="lista-cartoes" data-testid="ranking-cartoes">
+                    <CartaoItem v-for="(i, indice) in itensRankingOrdenados" :key="i.matriculaId" :titulo="`${indice + 1}º ${i.nomeAluno}`">
+                      <template #meta>
+                        <div v-if="textoSaida(i)" class="cartao-saida">
+                          <Tag severity="secondary" :value="textoSaida(i) ?? ''" data-testid="ranking-cartao-saida" />
+                        </div>
+                        {{ plural(i.faltasTotais, "falta", "faltas") }} em {{ plural(i.totalAulas, "aula", "aulas") }} ·
+                        {{ formatarPercentual(i.percentualPresenca) }} de frequência
+                      </template>
+                    </CartaoItem>
+                  </div>
                   <DataTable
+                    v-show="!compacta"
                     ref="tabelaRankingRef"
                     :value="itensRankingOrdenados"
                     paginator
                     :rows="10"
+                    :alwaysShowPaginator="false"
                     rowHover
                     dataKey="matriculaId"
                     responsiveLayout="scroll"
                     :exportFilename="nomeArquivo('ranking-faltas')"
                   >
                     <Column header="#" style="width: 70px" :exportable="false">
-                      <template #body="{ index }">
-                        {{ index + 1 }}
-                      </template>
+                      <template #body="{ index }">{{ index + 1 }}</template>
                     </Column>
                     <Column field="nomeAluno" header="Aluno" sortable>
                       <template #body="{ data }">
@@ -1185,40 +1079,14 @@ onMounted(async () => {
                     </Column>
                     <!-- Só no CSV: a etiqueta "Saiu em" da coluna Aluno não é exportada. -->
                     <Column field="saida" header="Saída" hidden />
-                    <Column
-                      field="faltasTotais"
-                      header="Faltas"
-                      style="width: 110px"
-                      sortable
-                    />
-                    <Column
-                      field="presentes"
-                      header="Presenças"
-                      style="width: 120px"
-                      sortable
-                    />
-                    <Column
-                      field="totalAulas"
-                      header="Aulas"
-                      style="width: 100px"
-                      sortable
-                    />
-                    <Column
-                      field="percentualPresenca"
-                      header="% Presença"
-                      style="width: 220px"
-                      sortable
-                    >
+                    <Column field="faltasTotais" header="Faltas" style="width: 110px" sortable />
+                    <Column field="presentes" header="Presenças" style="width: 120px" sortable />
+                    <Column field="totalAulas" header="Aulas" style="width: 100px" sortable />
+                    <Column field="percentualPresenca" header="Frequência" style="width: 220px" sortable>
                       <template #body="{ data }">
                         <div class="celula-presenca">
-                          <ProgressBar
-                            class="barra-presenca"
-                            :value="Number(data.percentualPresenca ?? 0)"
-                            :showValue="false"
-                          />
-                          <span>{{
-                            formatarPercentual(data.percentualPresenca)
-                          }}</span>
+                          <ProgressBar class="barra-presenca" :value="Number(data.percentualPresenca ?? 0)" :showValue="false" />
+                          <span>{{ formatarPercentual(data.percentualPresenca) }}</span>
                         </div>
                       </template>
                     </Column>
@@ -1227,22 +1095,25 @@ onMounted(async () => {
               </template>
             </div>
 
-            <InlineMessage
-              v-else
-              texto="Selecione uma turma para gerar o ranking de faltas."
-              tipo="info"
-            />
+            <InlineMessage v-else texto="Selecione uma turma para gerar o ranking de faltas." tipo="info" />
           </TabPanel>
         </TabPanels>
-      </Tabs>
-    </LoadingOverlay>
+
+        <!-- Imprimir junto do resultado, só para a gestão (RNFs 35.4, 36.4, 37.4 e 38.5). -->
+        <div v-if="temResultado" class="barra-resultado nao-imprimir">
+          <BotoesExportacao :csv="false" imprimir :desabilitado="carregando" @imprimir="imprimir" />
+        </div>
+      </LoadingOverlay>
+    </Tabs>
   </div>
 </template>
 
 <style scoped>
-.acoes-cabecalho {
+/* Abas, filtros e resultado numa coluna, com o espaço do .page-container. */
+.relatorios-abas {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .filtros-relatorios {
@@ -1263,8 +1134,77 @@ onMounted(async () => {
   min-width: 260px;
 }
 
-/* Corretiva G5 (RF36): regra do Acompanhamento em texto corrido, quebra em 360 px. */
+/* Critérios do Acompanhamento: título de grupo, os três campos nas mesmas colunas de Turma,
+   De e Até (15rem cada, o Buscar na coluna seguinte, pela base) e a frase da regra só sob os
+   três campos. A grade vale só no Acompanhamento: o Ranking tem cinco itens na linha. */
+.filtros-relatorios.filtros-em-grade,
+.criterios-campos.filtros-em-grade {
+  display: grid;
+  grid-template-columns: repeat(3, 15rem) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.filtros-em-grade .filtro-campo,
+.filtros-em-grade .filtro-turma {
+  min-width: 0;
+}
+
+.filtros-em-grade .filtro-campo :deep(.p-select),
+.filtros-em-grade .filtro-campo :deep(.p-datepicker),
+.filtros-em-grade .filtro-campo :deep(.p-inputnumber),
+.filtros-em-grade .filtro-campo :deep(.p-inputnumber-input) {
+  width: 100%;
+  min-width: 0;
+}
+
+.filtros-em-grade .filtro-buscar {
+  justify-self: start;
+}
+
+.criterios-linha {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.criterios-titulo {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #222;
+}
+
+.criterios-linha .criterios-regra {
+  max-width: calc(45rem + 24px);
+}
+
+/* Telas médias (769 a 1199 px): três colunas que encolhem, e o Buscar desce para a linha de
+   baixo, na primeira coluna. */
+@media (min-width: 769px) and (max-width: 1199px) {
+  .filtros-relatorios.filtros-em-grade,
+  .criterios-campos.filtros-em-grade {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.criterios-regra {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
+.filtro-buscar :deep(.p-button) {
+  min-height: 40px;
+}
+
 .descricao-acompanhamento {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   margin: 0 0 14px;
   font-size: 14px;
   line-height: 1.5;
@@ -1272,12 +1212,28 @@ onMounted(async () => {
   overflow-wrap: anywhere;
 }
 
-.regra-acompanhamento {
+.descricao-acompanhamento p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+  max-width: 75ch;
+}
+
+.botao-texto {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ipb-verde, #234f32);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.linha-resumo {
+  margin: 0;
+  font-size: 15px;
   color: var(--ipb-cinza, #4d4d4d);
-  overflow-wrap: anywhere;
 }
 
 .conteudo-relatorio {
@@ -1286,10 +1242,21 @@ onMounted(async () => {
   gap: 14px;
 }
 
+/* Cartões de números em grade: colunas alinhadas, dois por linha no celular. */
 .linha-indicadores {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 260px));
   gap: 12px;
-  flex-wrap: wrap;
+}
+
+.linha-indicadores :deep(.card-indicador) {
+  min-width: 0;
+}
+
+.acompanhamento-resultado {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .card-bloco {
@@ -1310,6 +1277,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-bottom: 10px;
 }
 
 .secao-cabecalho .titulo-secao {
@@ -1322,8 +1290,8 @@ onMounted(async () => {
 }
 
 .grafico-rosca {
-  height: 260px;
-  max-width: 480px;
+  height: 240px;
+  max-width: 420px;
   margin: 0 auto;
 }
 
@@ -1357,11 +1325,41 @@ onMounted(async () => {
   background: var(--ipb-verde, #234f32);
 }
 
+/* Números da tabela do Resumo do dia alinhados à direita. */
+:deep(.col-num) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+:deep(th.col-num .p-datatable-column-header-content) {
+  justify-content: flex-end;
+}
+
+.chip-numero {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #eef2ef;
+  color: #334a3b;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.barra-resultado {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
 .apenas-impressao {
   display: none;
 }
 
 /* RF35 / RF37: quem saiu da turma aparece com a data de saída ao lado do nome. */
+.cartao-saida {
+  margin-bottom: 4px;
+}
+
 .tag-saida {
   margin-left: 0.5rem;
   font-size: 0.75rem;
@@ -1371,6 +1369,99 @@ onMounted(async () => {
 /* RF35: aluno sem aulas no período, traço no lugar do percentual. */
 .sem-aulas {
   color: var(--p-text-muted-color);
+}
+
+/* Computador: no Acompanhamento, a lista à esquerda e o gráfico à direita. */
+@media (min-width: 1024px) {
+  .acompanhamento-resultado {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* Celular: abas em grade de duas colunas (nenhuma cortada, a ativa sempre visível),
+   filtros em grade (Turma na linha toda, as datas lado a lado) e Buscar na largura toda. */
+@media (max-width: 768px) {
+  .relatorios-abas :deep(.p-tablist-tab-list) {
+    flex-wrap: wrap;
+    border: 1px solid var(--ipb-cinza-borda, #e2e2e2);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--ipb-branco, #fff);
+  }
+
+  .relatorios-abas :deep(.p-tab) {
+    flex: 1 1 50%;
+    min-height: 44px;
+    white-space: normal;
+    text-align: center;
+    justify-content: center;
+    border-bottom: 1px solid var(--ipb-cinza-borda, #e2e2e2);
+  }
+
+  .relatorios-abas :deep(.p-tab-active) {
+    background: var(--ipb-verde-bg, #edf5f0);
+    box-shadow: inset 0 -3px 0 var(--ipb-verde, #234f32);
+    color: var(--ipb-verde-escuro, #1a3b25);
+    font-weight: 700;
+  }
+
+  .relatorios-abas :deep(.p-tablist-active-bar),
+  .relatorios-abas :deep(.p-tablist-prev-button),
+  .relatorios-abas :deep(.p-tablist-next-button) {
+    display: none;
+  }
+
+  .filtros-relatorios {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filtro-campo {
+    min-width: 0;
+  }
+
+  .filtro-turma,
+  .filtro-buscar {
+    grid-column: 1 / -1;
+  }
+
+  .filtro-campo :deep(.p-select),
+  .filtro-campo :deep(.p-datepicker),
+  .filtro-campo :deep(.p-inputnumber),
+  .filtro-campo :deep(.p-inputnumber-input) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .filtro-buscar :deep(.p-button) {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  /* Dois critérios lado a lado e o terceiro embaixo, como as datas. */
+  /* Dois critérios lado a lado e o terceiro embaixo, como as datas; o Buscar vem por último,
+     depois da frase da regra. */
+  .criterios-campos,
+  .filtros-relatorios.filtros-em-grade,
+  .criterios-campos.filtros-em-grade {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .criterios-linha .criterios-regra {
+    max-width: none;
+  }
+
+  .linha-indicadores {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .grafico-rosca {
+    height: 200px;
+  }
 }
 </style>
 
@@ -1402,6 +1493,11 @@ onMounted(async () => {
     display: flex !important;
   }
 
+  .pagina-relatorios .como-calculado,
+  .pagina-relatorios .regra-impressao {
+    display: block !important;
+  }
+
   .pagina-relatorios .cabecalho-impressao {
     justify-content: space-between;
     align-items: baseline;
@@ -1425,6 +1521,40 @@ onMounted(async () => {
   .pagina-relatorios .grafico-area {
     height: auto !important;
     overflow: visible !important;
+  }
+
+  /* Ajuste de 14/12/2026: no Acompanhamento impresso, uma coluna só, a tabela na largura
+     toda e o gráfico depois dela. A tabela pode quebrar de página (com "não quebrar", o
+     bloco inteiro pulava para a página seguinte e deixava meia página em branco), e as
+     colunas não cortam Motivos. */
+  .pagina-relatorios .acompanhamento-resultado {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .pagina-relatorios .bloco-tabela-acompanhamento {
+    break-inside: auto;
+  }
+
+  .pagina-relatorios .p-datatable-table-container {
+    overflow: visible !important;
+  }
+
+  .pagina-relatorios .p-datatable-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+  }
+
+  .pagina-relatorios .p-datatable-thead > tr > th,
+  .pagina-relatorios .p-datatable-tbody > tr > td {
+    width: auto !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+
+  .pagina-relatorios .p-datatable-tbody > tr {
+    break-inside: avoid;
   }
 }
 </style>
