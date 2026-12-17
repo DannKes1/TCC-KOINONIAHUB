@@ -10,7 +10,14 @@ import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenti
 import {
   atualizarUsuario,
   criarUsuario,
+  gerarConviteUsuario,
+  listarUsuarios,
 } from "../../../aplicacao/servicos/usuariosServico";
+
+const { requererConfirmacao } = vi.hoisted(() => ({ requererConfirmacao: vi.fn() }));
+vi.mock("primevue/useconfirm", () => ({
+  useConfirm: () => ({ require: requererConfirmacao, close: vi.fn() }),
+}));
 
 // RF43 / RNF 43.1 (aderência, Entrega A): a coluna Termo da lista de Usuários mostra a
 // situação do aceite na tag e, abaixo, a data e hora do aceite; conta sem aceite fica
@@ -108,30 +115,33 @@ describe("PaginaUsuariosLista — coluna Termo (RF43, RNF 43.1)", () => {
     document.body.innerHTML = "";
   });
 
-  it("mostra a versão na tag e a data e hora do aceite; pendente sem data", async () => {
+  // Revisão de usabilidade (13/12/2026): a coluna Termo virou "Acesso", com uma etiqueta
+  // só e a linha do aceite com a versão e a data e hora (RNF 43.1).
+  it("coluna Acesso: versão e data e hora do aceite; Termo pendente sem data; versão anterior", async () => {
     const wrapper = await montar();
 
+    expect(wrapper.findAll("thead th").map((th) => th.text().trim())).toEqual(["Pessoa", "Perfil", "Acesso", "Ações"]);
     const linhas = wrapper.findAll("tbody tr");
     const porEmail = Object.fromEntries(linhas.map((l) => [l.text().includes("aceito@") ? "aceito" : l.text().includes("pendente@") ? "pendente" : "anterior", l]));
     expect(Object.keys(porEmail).sort()).toEqual(["aceito", "anterior", "pendente"]);
 
-    // Colunas: Pessoa · E-mail · Perfil · Status · Termo · Ações.
-    const celulaTermo = (linha: (typeof linhas)[number]) => linha.findAll("td")[4]!;
+    const celulaAcesso = (linha: (typeof linhas)[number]) => linha.findAll("td")[2]!;
 
-    const aceito = celulaTermo(porEmail["aceito"]!);
-    expect(aceito.find(".p-tag").text()).toBe("Aceito v1.0");
-    expect(aceito.find(".p-tag").classes()).toContain("p-tag-success");
-    expect(aceito.find('[data-testid="usuario-termo-data"]').text()).toBe(`em ${quando(ACEITO_EM)}`);
+    const aceito = celulaAcesso(porEmail["aceito"]!);
+    expect(aceito.find(".p-tag").exists()).toBe(false);
+    expect(aceito.find('[data-testid="usuario-termo-data"]').text()).toBe(`Termo v1.0 aceito em ${quando(ACEITO_EM)}`);
 
-    const pendente = celulaTermo(porEmail["pendente"]!);
-    expect(pendente.find(".p-tag").text()).toBe("Pendente");
+    const pendente = celulaAcesso(porEmail["pendente"]!);
+    expect(pendente.find(".p-tag").text()).toBe("Termo pendente");
     expect(pendente.find(".p-tag").classes()).toContain("p-tag-warn");
     expect(pendente.find('[data-testid="usuario-termo-data"]').exists()).toBe(false);
 
-    const anterior = celulaTermo(porEmail["anterior"]!);
-    expect(anterior.find(".p-tag").text()).toBe("Versão anterior (v0.9)");
-    expect(anterior.find(".p-tag").classes()).toContain("p-tag-warn");
-    expect(anterior.find('[data-testid="usuario-termo-data"]').text()).toBe(`em ${quando(ANTERIOR_EM)}`);
+    const anterior = celulaAcesso(porEmail["anterior"]!);
+    expect(anterior.find(".p-tag").text()).toBe("Termo de versão anterior");
+    expect(anterior.find('[data-testid="usuario-termo-data"]').text()).toBe(`Termo v0.9 aceito em ${quando(ANTERIOR_EM)}`);
+
+    // Ajuste de 14/12/2026: uma cor por perfil, o Professor no verde das outras telas.
+    expect(porEmail["aceito"]!.findAll("td")[1]!.find(".p-tag").classes()).toContain("p-tag-success");
 
     wrapper.unmount();
   });
@@ -149,7 +159,7 @@ describe("PaginaUsuariosLista — e-mail da conta (Corretiva G2)", () => {
   it("Novo usuário: ao escolher a pessoa, o e-mail dela vem preenchido", async () => {
     const wrapper = await montar();
 
-    await wrapper.find('button[aria-label="Novo Usuário"]').trigger("click");
+    await wrapper.find('button[aria-label="Novo usuário"]').trigger("click");
     await flushPromises();
 
     const pessoa = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "usuario-criacao-pessoa");
@@ -218,7 +228,7 @@ describe("PaginaUsuariosLista — erro da API dentro do diálogo (Corretiva G3)"
   }
 
   async function abrirNovoComPessoa(wrapper: Awaited<ReturnType<typeof montar>>) {
-    await wrapper.find('button[aria-label="Novo Usuário"]').trigger("click");
+    await wrapper.find('button[aria-label="Novo usuário"]').trigger("click");
     await flushPromises();
     const pessoa = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "usuario-criacao-pessoa");
     pessoa!.vm.$emit("update:modelValue", 10);
@@ -277,10 +287,29 @@ describe("PaginaUsuariosLista — erro da API dentro do diálogo (Corretiva G3)"
   });
 
   // Corretiva G4: a validação local fica junto ao campo, sem toast.
+  it("Novo usuário com senha manual com espaço no fim: erro junto ao campo e a API não é chamada", async () => {
+    const wrapper = await montar();
+    await abrirNovoComPessoa(wrapper);
+
+    document.querySelector<HTMLInputElement>("#definirSenhaManual")!.click();
+    await flushPromises();
+    const senha = document.querySelector<HTMLInputElement>("#usuario-criacao-senha")!;
+    senha.value = "segredo1 ";
+    senha.dispatchEvent(new Event("input"));
+    await flushPromises();
+    clicar("usuario-criacao-salvar");
+    await flushPromises();
+
+    expect(document.querySelector('[data-testid="usuario-criacao-senha-erro"]')!.textContent)
+      .toContain("A senha não pode começar nem terminar com espaço.");
+    expect(criarUsuario).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("Novo usuário sem pessoa: erro junto ao campo e a API não é chamada", async () => {
     const wrapper = await montar();
 
-    await wrapper.find('button[aria-label="Novo Usuário"]').trigger("click");
+    await wrapper.find('button[aria-label="Novo usuário"]').trigger("click");
     await flushPromises();
     clicar("usuario-criacao-salvar");
     await flushPromises();
@@ -298,17 +327,208 @@ describe("PaginaUsuariosLista — erro da API dentro do diálogo (Corretiva G3)"
 // CSU19 e RNF 15.3: o aviso da página não pode negar o que o diálogo de criação oferece
 // (definir a senha inicial manualmente); a regra absoluta vale para a redefinição de
 // acesso, que é sempre por convite.
-describe("PaginaUsuariosLista — aviso da página (CSU19, RNF 15.3)", () => {
+// Revisão de usabilidade (13/12/2026): a frase sobre a senha (RNF 15.3) saiu do aviso da
+// página e foi para o diálogo do link, só quando a conta já tem senha. Decisão I: gerar
+// link pede confirmação (o anterior deixa de valer) e fechar sem copiar nem mandar deixa
+// um aviso na tela, sem segundo diálogo.
+describe("PaginaUsuariosLista — link de acesso (CSU19, CSU20, RNF 15.3, decisão I)", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
+    requererConfirmacao.mockReset();
+    vi.mocked(gerarConviteUsuario).mockReset();
   });
 
-  it("restringe a frase sobre a senha à redefinição de acesso", async () => {
+  // Ajuste de 14/12/2026: "Gerar link de acesso" é a única ação além de Editar, então é
+  // botão direto na linha, sem ⋮.
+  async function gerarLinkDaPrimeira(wrapper: Awaited<ReturnType<typeof montar>>) {
+    expect(wrapper.find('[data-testid="menu-acoes"]').exists()).toBe(false);
+    await wrapper.findAll('[data-testid="usuario-convite"]')[0]!.trigger("click");
+    await flushPromises();
+  }
+
+  it("aviso da página em uma frase, sem 'restrito a administradores'", async () => {
+    const wrapper = await montar();
+    expect(wrapper.text()).toContain(
+      "Cada usuário é ligado a uma pessoa já cadastrada. A própria pessoa cria a senha pelo link de acesso.",
+    );
+    expect(wrapper.text()).not.toContain("restrito a administradores");
+    wrapper.unmount();
+  });
+
+  it("pede confirmação antes de gerar; só depois chama a API e abre o link com a frase da senha antiga", async () => {
+    vi.mocked(gerarConviteUsuario).mockResolvedValue({
+      token: "abc", email: "aceito@teste.com", nomePessoa: "Pessoa 1", expiraEm: "2026-12-20T12:00:00Z",
+    } as never);
     const wrapper = await montar();
 
-    expect(wrapper.text()).toContain("Na redefinição de acesso, a senha nunca é digitada pelo administrador.");
-    expect(wrapper.text()).not.toContain("convite. A senha nunca é digitada pelo administrador.");
+    await gerarLinkDaPrimeira(wrapper);
+    expect(requererConfirmacao).toHaveBeenCalledTimes(1);
+    const opcoes = requererConfirmacao.mock.calls[0]![0];
+    expect(opcoes.message).toBe("Gerar um link para Pessoa 1 criar uma nova senha? A senha atual continua valendo até lá.");
+    expect(gerarConviteUsuario).not.toHaveBeenCalled();
 
+    await opcoes.accept();
+    await flushPromises();
+    expect(gerarConviteUsuario).toHaveBeenCalledWith(1);
+    expect(document.querySelector(".p-dialog-title")!.textContent).toBe("Link de acesso de Pessoa 1");
+    expect(document.querySelector('[data-testid="convite-senha-antiga"]')!.textContent).toContain(
+      "A senha antiga continua valendo até a pessoa criar a nova.",
+    );
+    wrapper.unmount();
+  });
+
+  // Testes manuais de 16/12/2026: link pendente em conta que já tem senha (já aceitou o Termo)
+  // não é "Ainda não criou a senha", e o novo link continua sendo de redefinição.
+  it("conta com senha e link pendente: 'Link de acesso pendente' e o novo link é de redefinição", async () => {
+    vi.mocked(gerarConviteUsuario).mockResolvedValue({
+      token: "abc", email: "redefinir@teste.com", nomePessoa: "Pessoa 6", expiraEm: null,
+    } as never);
+    vi.mocked(listarUsuarios).mockResolvedValueOnce([
+      {
+        ...usuario(6, "redefinir@teste.com", { versao: "1.0", aceitoEm: ACEITO_EM, meio: "web", vigente: true }),
+        convitePendente: true,
+      },
+    ] as never);
+    const wrapper = await montar();
+
+    expect(wrapper.find('[data-testid="usuario-acesso-etiqueta"]').text()).toBe("Link de acesso pendente");
+    await gerarLinkDaPrimeira(wrapper);
+    await requererConfirmacao.mock.calls[0]![0].accept();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="convite-senha-antiga"]')!.textContent).toContain(
+      "A senha antiga continua valendo até a pessoa criar a nova.",
+    );
+    wrapper.unmount();
+  });
+
+  it("com convite pendente, a confirmação avisa que o link anterior deixa de funcionar", async () => {
+    vi.mocked(listarUsuarios).mockResolvedValueOnce([
+      { ...usuario(5, "convite@teste.com", null), convitePendente: true },
+    ] as never);
+    const wrapper = await montar();
+
+    expect(wrapper.find('[data-testid="usuario-acesso-etiqueta"]').text()).toBe("Ainda não criou a senha");
+    await gerarLinkDaPrimeira(wrapper);
+    const opcoes = requererConfirmacao.mock.calls[0]![0];
+    expect(opcoes.message).toBe("Gerar um novo link para Pessoa 5? O link mandado antes deixa de funcionar.");
+    expect(opcoes.acceptLabel).toBe("Gerar novo link");
+    wrapper.unmount();
+  });
+
+  it("fechar sem copiar nem mandar deixa um aviso na tela; depois de copiar, não", async () => {
+    vi.mocked(gerarConviteUsuario).mockResolvedValue({
+      token: "abc", email: "aceito@teste.com", nomePessoa: "Pessoa 1", expiraEm: null,
+    } as never);
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => undefined) } });
+    const wrapper = await montar();
+
+    await gerarLinkDaPrimeira(wrapper);
+    await requererConfirmacao.mock.calls[0]![0].accept();
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>('[data-testid="convite-fechar"]')!.click();
+    await flushPromises();
+    // Testes manuais de 16/12/2026: "Gerar link de acesso" é botão direto, não está no ⋮.
+    expect(wrapper.get('[data-testid="usuario-link-nao-enviado"]').text()).toContain(
+      "O link de acesso de Pessoa 1 não foi copiado nem enviado. Se a pessoa precisar, gere outro em Gerar link de acesso.",
+    );
+    expect(wrapper.get('[data-testid="usuario-link-nao-enviado"]').text()).not.toContain("⋮");
+    expect(requererConfirmacao).toHaveBeenCalledTimes(1);
+
+    await gerarLinkDaPrimeira(wrapper);
+    await requererConfirmacao.mock.calls[1]![0].accept();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="usuario-link-nao-enviado"]').exists()).toBe(false);
+    document.querySelector<HTMLButtonElement>('[data-testid="convite-copiar"]')!.click();
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>('[data-testid="convite-fechar"]')!.click();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="usuario-link-nao-enviado"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("Novo usuário: frase do perfil escolhido e Salvar e gerar link; com senha manual, Salvar", async () => {
+    const wrapper = await montar();
+    await wrapper.find('button[aria-label="Novo usuário"]').trigger("click");
+    await flushPromises();
+
+    expect(document.querySelector('[data-testid="usuario-criacao-perfil-dica"]')!.textContent).toContain(
+      "Vê só os próprios dados e a própria frequência.",
+    );
+    expect(document.querySelector('[data-testid="usuario-criacao-salvar"]')!.textContent).toContain("Salvar e gerar link");
+
+    const perfil = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "usuario-criacao-perfil")!;
+    perfil.vm.$emit("update:modelValue", "Professor");
+    await flushPromises();
+    expect(document.querySelector('[data-testid="usuario-criacao-perfil-dica"]')!.textContent).toContain("Atribuições");
+
+    document.querySelector<HTMLInputElement>("#definirSenhaManual")!.click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="usuario-criacao-salvar"]')!.textContent!.trim()).toBe("Salvar");
+    wrapper.unmount();
+  });
+});
+
+// Decisão do autor de 15/12/2026, regra dos diálogos de Editar: Situação Inativo pede
+// confirmação e só grava ao aceitar.
+describe("PaginaUsuariosLista — Editar com Situação Inativo", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    requererConfirmacao.mockReset();
+    vi.mocked(atualizarUsuario).mockReset();
+    vi.mocked(atualizarUsuario).mockResolvedValue(undefined as never);
+  });
+
+  // A conta 2 (Pessoa 2) não é a de quem está logado (UsuarioId 1).
+  async function abrirEditarDaConta2() {
+    const wrapper = await montar();
+    await wrapper.findAll('[data-testid="usuario-editar"]')[1]!.trigger("click");
+    await flushPromises();
+    return wrapper;
+  }
+
+  async function escolherInativoESalvar(wrapper: ReturnType<typeof mount>) {
+    const status = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "usuario-edicao-status");
+    status!.vm.$emit("update:modelValue", false);
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>('[data-testid="usuario-salvar"]')!.click();
+    await flushPromises();
+  }
+
+  it("Salvar pede 'Inativar conta' e grava ao aceitar", async () => {
+    const wrapper = await abrirEditarDaConta2();
+    await escolherInativoESalvar(wrapper);
+
+    expect(requererConfirmacao).toHaveBeenCalledTimes(1);
+    const opcoes = requererConfirmacao.mock.calls[0]![0];
+    expect(opcoes.header).toBe("Inativar conta");
+    expect(opcoes.message).toBe("Deseja inativar a conta de Pessoa 2? A pessoa deixa de entrar no sistema.");
+    expect(opcoes.acceptLabel).toBe("Inativar");
+    expect(atualizarUsuario).not.toHaveBeenCalled();
+
+    opcoes.accept!();
+    await flushPromises();
+    expect(atualizarUsuario).toHaveBeenCalledWith(2, expect.objectContaining({ Ativo: false }));
+    wrapper.unmount();
+  });
+
+  it("Cancelar na confirmação não grava e o diálogo continua aberto", async () => {
+    const wrapper = await abrirEditarDaConta2();
+    await escolherInativoESalvar(wrapper);
+
+    requererConfirmacao.mock.calls[0]![0].reject!();
+    await flushPromises();
+    expect(atualizarUsuario).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="usuario-salvar"]')).not.toBeNull();
+    wrapper.unmount();
+  });
+
+  it("Salvar sem mudar a Situação não pergunta", async () => {
+    const wrapper = await abrirEditarDaConta2();
+    document.querySelector<HTMLButtonElement>('[data-testid="usuario-salvar"]')!.click();
+    await flushPromises();
+
+    expect(requererConfirmacao).not.toHaveBeenCalled();
+    expect(atualizarUsuario).toHaveBeenCalledWith(2, expect.objectContaining({ Ativo: true }));
     wrapper.unmount();
   });
 });
@@ -343,6 +563,38 @@ describe("PaginaUsuariosLista — perfil e situação na URL (quarto grupo)", ()
     await filtro("usuario-filtro-status").vm.$emit("update:modelValue", "false");
     await flushPromises();
     expect(roteadorAtual.currentRoute.value.query).toEqual({ perfil: "admin", situacao: "inativos" });
+    wrapper.unmount();
+  });
+});
+
+// Revisão de usabilidade (13/12/2026), US1: no celular, cartões com perfil, a etiqueta de
+// acesso, o e-mail inteiro, a linha do aceite, "Editar" e o ⋮.
+describe("PaginaUsuariosLista — cartões no celular (US1)", () => {
+  function definirTela(compacta: boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: compacta, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  }
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    definirTela(true);
+  });
+  afterEach(() => definirTela(false));
+
+  it("um cartão por conta, sem tabela, com perfil, acesso e e-mail", async () => {
+    const wrapper = await montar();
+
+    expect(wrapper.find("table").exists()).toBe(false);
+    const cartoes = wrapper.findAll('[data-testid="usuario-cartao"]');
+    expect(cartoes).toHaveLength(3);
+    expect(cartoes[0]!.text()).toContain("Professor");
+    expect(cartoes[0]!.text()).toContain("aceito@teste.com");
+    expect(cartoes[0]!.text()).toContain("Termo v1.0 aceito em");
+    expect(cartoes[1]!.get('[data-testid="usuario-acesso-etiqueta"]').text()).toBe("Termo pendente");
+    expect(cartoes[0]!.find('[data-testid="usuario-editar"]').text()).toContain("Editar");
+    expect(cartoes[0]!.get('[data-testid="usuario-convite"]').text()).toContain("Gerar link de acesso");
     wrapper.unmount();
   });
 });
