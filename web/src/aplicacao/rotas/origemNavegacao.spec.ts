@@ -71,11 +71,11 @@ describe("origemNavegacao (ajuste D1)", () => {
     expect(voltarDaTurma(7, false).rotulo).toBe("Minhas Turmas");
   });
 
-  it("aberta por Turmas EBD, volta para Turmas EBD, também para o Professor", async () => {
+  // Desde 15/12/2026 só a gestão abre Turmas EBD (o Professor vai para Minhas Turmas).
+  it("aberta por Turmas EBD, volta para Turmas EBD", async () => {
     await roteador("/departamentos", "/departamentos/7/matriculas", "/aulas/30/chamada", "/departamentos/7/aulas");
 
-    expect(voltarDaTurma(7, false)).toEqual({ para: "/departamentos", rotulo: "Turmas EBD" });
-    expect(voltarDaTurma(7, true).rotulo).toBe("Turmas EBD");
+    expect(voltarDaTurma(7, true)).toEqual({ para: "/departamentos", rotulo: "Turmas EBD" });
   });
 
   it("entrar na turma por outra tela, ou passar a outra turma, esquece a origem anterior", async () => {

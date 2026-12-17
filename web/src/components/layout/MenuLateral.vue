@@ -18,12 +18,28 @@ const isAdministrativo = computed(() => autenticacao.isAdministrativo);
 // Relatórios EBD (CSU15) exige perfil administrativo ou atribuição na turma; o perfil
 // Usuario vê só Painel, Minhas Turmas e Meus Dados (registro do projeto, 7.2). Turmas EBD
 // (CSU17) fica só para os perfis administrativos (ajuste B1): o Professor abre as turmas
-// dele por Minhas Turmas ou pelo Painel. A rota continua aberta por endereço, e a API
-// continua negando o acesso independentemente do menu.
+// dele por Minhas Turmas ou pelo Painel. Pelo endereço, o Professor vai para Minhas Turmas
+// (15/12/2026), e a API continua limitando as turmas independentemente do menu.
 const isGestor = computed(() => autenticacao.isGestor);
 
-function estaAtivo(caminho: string) {
-  return route.path === caminho;
+// Revisão de usabilidade (13/12/2026), NV2: o item fica marcado também nas subpáginas
+// (antes só no caminho exato). A página da turma e a aula marcam Turmas EBD para a gestão e
+// Minhas Turmas para os demais; Minha frequência marca Minhas Turmas.
+function comeca(...prefixos: string[]) {
+  return prefixos.some((p) => route.path === p || route.path.startsWith(`${p}/`));
+}
+
+function estaAtivo(item: string) {
+  if (item === "/") return route.path === "/";
+  if (item === "/departamentos") return isAdministrativo.value && comeca("/departamentos", "/aulas");
+  if (item === "/minhas-turmas") {
+    return (
+      comeca("/minhas-turmas", "/minha-frequencia") ||
+      (!isAdministrativo.value && comeca("/departamentos", "/aulas"))
+    );
+  }
+  if (item === "/relatorios") return comeca("/relatorios");
+  return comeca(item);
 }
 
 function sair() {
@@ -34,17 +50,31 @@ function sair() {
 
 <template>
   <aside class="sidebar-ipb" :class="{ 'sidebar-em-drawer': emDrawer }">
+    <!-- NV1: o cartão diz o que é o sistema para todos (antes "Painel Administrativo",
+         também para o aluno). O nome da igreja não está na sessão e continua fixo. -->
     <div class="sidebar-igreja">
       <div class="sidebar-igreja-nome">Igreja Presbiteriana</div>
-      <div class="sidebar-igreja-sub">Painel Administrativo</div>
+      <div class="sidebar-igreja-sub">Escola Bíblica Dominical</div>
     </div>
-
-    <div class="sidebar-secao">Gestão</div>
 
     <RouterLink to="/" class="sidebar-link" :class="{ ativo: estaAtivo('/') }">
       <i class="pi pi-home sidebar-icone"></i>
       Painel
     </RouterLink>
+
+    <!-- NV5: a gestão vê os itens por assunto. Professor e aluno, sem títulos de seção. -->
+    <template v-if="isAdministrativo">
+      <div class="sidebar-secao">EBD</div>
+
+      <RouterLink
+        to="/departamentos"
+        class="sidebar-link"
+        :class="{ ativo: estaAtivo('/departamentos') }"
+      >
+        <i class="pi pi-sitemap sidebar-icone"></i>
+        Turmas EBD
+      </RouterLink>
+    </template>
 
     <RouterLink
       to="/minhas-turmas"
@@ -56,66 +86,59 @@ function sair() {
     </RouterLink>
 
     <RouterLink
+      v-if="isGestor"
+      to="/relatorios/ebd"
+      class="sidebar-link"
+      :class="{ ativo: estaAtivo('/relatorios') }"
+    >
+      <i class="pi pi-chart-bar sidebar-icone"></i>
+      Relatórios EBD
+    </RouterLink>
+
+    <template v-if="isAdministrativo">
+      <div class="sidebar-secao">Cadastros</div>
+
+      <RouterLink
+        to="/pessoas"
+        class="sidebar-link"
+        :class="{ ativo: estaAtivo('/pessoas') }"
+      >
+        <i class="pi pi-id-card sidebar-icone"></i>
+        Pessoas
+      </RouterLink>
+
+      <RouterLink
+        v-if="isAdmin"
+        to="/usuarios"
+        class="sidebar-link"
+        :class="{ ativo: estaAtivo('/usuarios') }"
+      >
+        <i class="pi pi-user-edit sidebar-icone"></i>
+        Usuários
+      </RouterLink>
+
+      <!-- RF44 / CSU24: dados cadastrais da igreja, só para o Admin (RNF 44.1). -->
+      <RouterLink
+        v-if="isAdmin"
+        to="/igreja"
+        class="sidebar-link"
+        :class="{ ativo: estaAtivo('/igreja') }"
+        data-testid="menu-igreja"
+      >
+        <i class="pi pi-building sidebar-icone"></i>
+        Igreja
+      </RouterLink>
+
+      <div class="sidebar-secao">Minha conta</div>
+    </template>
+
+    <RouterLink
       to="/meus-dados"
       class="sidebar-link"
       :class="{ ativo: estaAtivo('/meus-dados') }"
     >
       <i class="pi pi-user sidebar-icone"></i>
       Meus Dados
-    </RouterLink>
-
-    <RouterLink
-      v-if="isAdministrativo"
-      to="/pessoas"
-      class="sidebar-link"
-      :class="{ ativo: estaAtivo('/pessoas') }"
-    >
-      <i class="pi pi-users sidebar-icone"></i>
-      Pessoas
-    </RouterLink>
-
-    <RouterLink
-      v-if="isGestor"
-      to="/relatorios/ebd"
-      class="sidebar-link"
-      :class="{ ativo: estaAtivo('/relatorios/ebd') }"
-    >
-      <i class="pi pi-chart-bar sidebar-icone"></i>
-      Relatórios EBD
-    </RouterLink>
-
-    <RouterLink
-      v-if="isAdmin"
-      to="/usuarios"
-      class="sidebar-link"
-      :class="{ ativo: estaAtivo('/usuarios') }"
-    >
-      <i class="pi pi-user-edit sidebar-icone"></i>
-      Usuários
-    </RouterLink>
-
-    <!-- RF44 / CSU24: dados cadastrais da igreja, só para o Admin (RNF 44.1). -->
-    <RouterLink
-      v-if="isAdmin"
-      to="/igreja"
-      class="sidebar-link"
-      :class="{ ativo: estaAtivo('/igreja') }"
-      data-testid="menu-igreja"
-    >
-      <i class="pi pi-building sidebar-icone"></i>
-      Igreja
-    </RouterLink>
-
-    <div v-if="isAdministrativo" class="sidebar-secao">EBD</div>
-
-    <RouterLink
-      v-if="isAdministrativo"
-      to="/departamentos"
-      class="sidebar-link"
-      :class="{ ativo: estaAtivo('/departamentos') }"
-    >
-      <i class="pi pi-sitemap sidebar-icone"></i>
-      Turmas EBD
     </RouterLink>
 
     <div class="sidebar-spacer"></div>

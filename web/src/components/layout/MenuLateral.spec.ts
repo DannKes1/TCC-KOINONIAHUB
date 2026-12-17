@@ -9,7 +9,7 @@ import { clienteHttp } from "../../aplicacao/servicos/clienteHttp";
 // Registro do projeto, 7.2, "Menu lateral por perfil": Professor não vê Pessoas nem Usuários;
 // Usuario vê só Painel, Minhas Turmas e Meus Dados. Etapa 6.2: "Igreja" (RF44) só
 // para o Admin.
-async function montarComPerfil(perfil: string) {
+async function montarComPerfil(perfil: string, caminho = "/") {
   const pinia = createPinia();
   setActivePinia(pinia);
 
@@ -27,7 +27,7 @@ async function montarComPerfil(perfil: string) {
     history: createMemoryHistory(),
     routes: [{ path: "/:pathMatch(.*)*", component: { template: "<div />" } }],
   });
-  await router.push("/");
+  await router.push(caminho);
   await router.isReady();
 
   return mount(MenuLateral, { global: { plugins: [pinia, router] } });
@@ -47,15 +47,16 @@ describe("MenuLateral por perfil", () => {
   it("Admin vê todos os itens, inclusive Pessoas, Usuários e Igreja", async () => {
     const itens = itensDoMenu(await montarComPerfil("Admin"));
 
+    // Revisão de usabilidade (13/12/2026), NV5: agrupado por assunto.
     expect(itens).toEqual([
       "Painel",
+      "Turmas EBD",
       "Minhas Turmas",
-      "Meus Dados",
-      "Pessoas",
       "Relatórios EBD",
+      "Pessoas",
       "Usuários",
       "Igreja",
-      "Turmas EBD",
+      "Meus Dados",
     ]);
   });
 
@@ -88,10 +89,10 @@ describe("MenuLateral por perfil", () => {
     expect(itensDoMenu(wrapper)).toEqual([
       "Painel",
       "Minhas Turmas",
-      "Meus Dados",
       "Relatórios EBD",
+      "Meus Dados",
     ]);
-    expect(wrapper.findAll(".sidebar-secao").map((s) => s.text())).not.toContain("EBD");
+    expect(wrapper.findAll(".sidebar-secao")).toHaveLength(0);
   });
 
   it("Usuario vê só Painel, Minhas Turmas e Meus Dados", async () => {
@@ -145,5 +146,47 @@ describe("MenuLateral — Sair (CSU03)", () => {
 
     logout.mockRestore();
     wrapper.unmount();
+  });
+});
+
+
+// Revisão de usabilidade (13/12/2026), NV1, NV2 e NV5: o cartão diz "Escola Bíblica
+// Dominical" para todos, a gestão vê as seções EBD, Cadastros e Minha conta, e o item
+// fica marcado também nas subpáginas.
+describe("MenuLateral — seções e item marcado", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const ativo = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll("a.sidebar-link.ativo").map((a) => a.text().trim());
+
+  it("cartão sem 'Painel Administrativo'; seções só para a gestão", async () => {
+    const admin = await montarComPerfil("Admin");
+    expect(admin.text()).toContain("Escola Bíblica Dominical");
+    expect(admin.text()).not.toContain("Painel Administrativo");
+    expect(admin.findAll(".sidebar-secao").map((s) => s.text())).toEqual(["EBD", "Cadastros", "Minha conta"]);
+
+    const aluno = await montarComPerfil("Usuario");
+    expect(aluno.text()).not.toContain("Painel Administrativo");
+    expect(aluno.text()).not.toContain("Gestão");
+    expect(aluno.findAll(".sidebar-secao")).toHaveLength(0);
+  });
+
+  it("página da turma marca Turmas EBD para a gestão e Minhas Turmas para o Professor", async () => {
+    expect(ativo(await montarComPerfil("Admin", "/departamentos/7/aulas"))).toEqual(["Turmas EBD"]);
+    expect(ativo(await montarComPerfil("Admin", "/aulas/30/chamada"))).toEqual(["Turmas EBD"]);
+    expect(ativo(await montarComPerfil("Professor", "/departamentos/7/aulas"))).toEqual(["Minhas Turmas"]);
+  });
+
+  // Testes manuais das telas 8 a 11 (16/12/2026): a consulta do Termo marca Meus Dados.
+  it("a consulta do Termo marca Meus Dados", async () => {
+    expect(ativo(await montarComPerfil("Professor", "/meus-dados/termo"))).toEqual(["Meus Dados"]);
+  });
+
+  it("Minha frequência marca Minhas Turmas; os Relatórios marcam Relatórios EBD; o Painel só na raiz", async () => {
+    expect(ativo(await montarComPerfil("Usuario", "/departamentos/7/minha-frequencia"))).toEqual(["Minhas Turmas"]);
+    expect(ativo(await montarComPerfil("Professor", "/relatorios/ebd"))).toEqual(["Relatórios EBD"]);
+    expect(ativo(await montarComPerfil("Admin", "/"))).toEqual(["Painel"]);
   });
 });

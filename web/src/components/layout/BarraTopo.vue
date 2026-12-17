@@ -161,8 +161,19 @@ const emit = defineEmits<{ (e: "abrir-menu"): void }>();
     white-space: nowrap;
   }
 
+  /* NV3: abaixo de 768 px o e-mail saía cortado e encostado na marca
+     ("KoinoniaHubadmin.mxm…"). Fica só o perfil, com folga; o e-mail está em Meus Dados. */
+  .header-usuario {
+    margin-left: 12px;
+  }
+
   .header-usuario-nome {
+    display: none;
+  }
+
+  .header-usuario-perfil {
     font-size: 12px;
+    opacity: 0.85;
   }
 }
 </style>

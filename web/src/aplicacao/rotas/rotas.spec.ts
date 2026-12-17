@@ -13,9 +13,12 @@ vi.mock("../../paginas/privado/PaginaTermo.vue", () => ({ default: { template: "
 // - RNF 21.4: Turmas EBD (/departamentos), a chamada, as presenças da aula e os relatórios
 //   exigem perfil gestor, como a Página da Turma; o perfil Usuário volta a Minhas Turmas com
 //   o aviso, o Professor e a gestão abrem. A frequência do aluno segue aberta ao Usuário.
+// - CSU17 (decisão do autor de 15/12/2026): Turmas EBD é só da gestão. O Professor que digita
+//   /departamentos vai para Minhas Turmas, sem aviso. A Página da Turma continua aberta a ele.
 // - CSU22: o link do convite (/primeiro-acesso) abre mesmo com uma sessão no navegador,
 //   inclusive com o termo pendente, para a página pedir que se saia antes de ativar.
 const ROTAS_DE_OPERACAO = ["/departamentos", "/aulas/5/chamada", "/aulas/5/presencas", "/relatorios/ebd"];
+const ROTAS_DO_PROFESSOR = ["/departamentos/7/aulas", "/aulas/5/chamada", "/aulas/5/presencas", "/relatorios/ebd"];
 
 function entrarComo(perfil: string, termoPendente = false) {
   usarAutenticacaoStore().entrar({
@@ -51,7 +54,25 @@ describe("rotas do sistema com as guardas", () => {
     expect(toasts[0]).toMatchObject({ severity: "warn", summary: "Sem permissão", detail: AVISO_SEM_PERFIL_OPERACIONAL });
   });
 
-  it.each(ROTAS_DE_OPERACAO)("%s: Professor e gestão abrem por endereço, sem aviso", async (rota) => {
+  it.each(ROTAS_DE_OPERACAO)("%s: a gestão abre por endereço, sem aviso", async (rota) => {
+    entrarComo("Superintendente");
+
+    await router.push(rota);
+
+    expect(router.currentRoute.value.path).toBe(rota);
+    expect(toasts).toHaveLength(0);
+  });
+
+  it("/departamentos: Professor vai para Minhas Turmas, sem aviso", async () => {
+    entrarComo("Professor");
+
+    await router.push("/departamentos?situacao=todas");
+
+    expect(router.currentRoute.value.path).toBe("/minhas-turmas");
+    expect(toasts).toHaveLength(0);
+  });
+
+  it.each(ROTAS_DO_PROFESSOR)("%s: Professor e gestão abrem por endereço, sem aviso", async (rota) => {
     for (const perfil of ["Professor", "Superintendente"]) {
       // Cada perfil parte do login: navegar para a rota atual não executaria a guarda.
       setActivePinia(createPinia());

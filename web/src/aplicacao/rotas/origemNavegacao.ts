@@ -4,7 +4,7 @@ import type { NavigationFailure, RouteLocationNormalized } from "vue-router";
 // Ajuste D1: o link de voltar leva à tela de onde a pessoa veio.
 //
 // Página da Turma: aberta por Minhas Turmas, volta para Minhas Turmas; aberta por Turmas
-// EBD, volta para Turmas EBD, em qualquer perfil. A origem vale para a "família" da turma
+// EBD, volta para Turmas EBD (só a gestão abre Turmas EBD desde 15/12/2026). A origem vale para a "família" da turma
 // (abas, chamada e presenças das aulas), então sobrevive à troca de aba e à ida e volta da
 // chamada. Ela fica só na memória: com o endereço digitado ou a página recarregada, a
 // origem é desconhecida e vale a regra por perfil (gestão → Turmas EBD; Professor → Minhas

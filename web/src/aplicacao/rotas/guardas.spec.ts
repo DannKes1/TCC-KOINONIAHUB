@@ -30,6 +30,7 @@ function criarRouter() {
           { path: "pessoas", component: Vazio, meta: { requerAdministrativo: true } },
           { path: "igreja", component: Vazio, meta: { requerAdmin: true } },
           { path: "meus-dados", component: Vazio },
+          { path: "meus-dados/termo", component: Vazio },
           { path: "minhas-turmas", component: Vazio },
           {
             path: "departamentos/:departamentoId",
@@ -94,6 +95,29 @@ describe("guardas de rota — termo pendente", () => {
     await router.isReady();
 
     expect(router.currentRoute.value.path).toBe("/meus-dados");
+  });
+
+  // Testes manuais das telas 8 a 11 (16/12/2026): /termo é só a tela do aceite; quem já
+  // aceitou vai para a consulta dentro do sistema.
+  it("sem pendência, /termo leva à consulta em /meus-dados/termo", async () => {
+    entrarComo("Professor", false);
+    const router = criarRouter();
+
+    await router.push("/termo");
+    await router.isReady();
+
+    expect(router.currentRoute.value.path).toBe("/meus-dados/termo");
+  });
+
+  it("com pendência, a consulta leva ao aceite e volta para ela depois", async () => {
+    entrarComo("Professor", true);
+    const router = criarRouter();
+
+    await router.push("/meus-dados/termo");
+    await router.isReady();
+
+    expect(router.currentRoute.value.path).toBe("/termo");
+    expect(router.currentRoute.value.query).toEqual({ redirecionar: "/meus-dados/termo" });
   });
 
   it("após marcar o aceite na store, a navegação é liberada na mesma sessão", async () => {

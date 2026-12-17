@@ -2,7 +2,9 @@ import { createRouter, createWebHistory } from "vue-router";
 import type { RouteRecordRaw } from "vue-router";
 import { aplicarGuardas } from "./guardas";
 import { registrarOrigem } from "./origemNavegacao";
+import { usarAutenticacaoStore } from "../armazenamentos/autenticacaoStore";
 import PaginaMeusDados from "../../paginas/privado/meus-dados/PaginaMeusDados.vue";
+import PaginaTermoConsulta from "../../paginas/privado/meus-dados/PaginaTermoConsulta.vue";
 import PaginaLogin from "../../paginas/publico/PaginaLogin.vue";
 import PaginaCadastroInicial from "../../paginas/publico/PaginaCadastroInicial.vue";
 import PaginaPrimeiroAcesso from "../../paginas/publico/PaginaPrimeiroAcesso.vue";
@@ -46,7 +48,8 @@ const rotas: RouteRecordRaw[] = [
   {
     // RNF 2.5 / 13.4: aceite do Termo de Uso e Sigilo após o login. Fica fora do
     // LayoutPrincipal (sem menu) porque é a única tela permitida enquanto o
-    // aceite estiver pendente; `telaTermo` libera a rota na guarda.
+    // aceite estiver pendente; `telaTermo` libera a rota na guarda. Sem pendência, a guarda
+    // leva para a consulta em /meus-dados/termo (16/12/2026).
     path: "/termo",
     component: PaginaTermo,
     meta: { requerAutenticacao: true, telaTermo: true },
@@ -74,15 +77,22 @@ const rotas: RouteRecordRaw[] = [
         // RF44 / CSU24: dados cadastrais da igreja (só Admin, RNF 44.1).
         path: "igreja",
         component: PaginaIgreja,
-        meta: { requerAdmin: true },
+        // Revisão de usabilidade (13/12/2026), FD1: Descartar e Salvar na barra fixa.
+        meta: { requerAdmin: true, barraAcoes: true },
       },
       {
-        // RNF 21.4: Turmas EBD (fora do menu do Professor desde o ajuste B1) continua aberta
-        // por endereço para a gestão e o Professor; o perfil Usuário volta a Minhas Turmas
-        // com o aviso da guarda, como na Página da Turma.
+        // RNF 21.4 e CSU17: Turmas EBD é a listagem da gestão. O perfil Usuário volta a
+        // Minhas Turmas com o aviso da guarda, como na Página da Turma. O Professor (fora do
+        // menu desde o ajuste B1) vai para Minhas Turmas sem aviso (decisão do autor de
+        // 15/12/2026): ele tem acesso às turmas, só que pela tela dele. A guarda geral roda
+        // antes deste `beforeEnter`, então o aviso do Usuário não muda.
         path: "departamentos",
         component: PaginaDepartamentosLista,
         meta: { requerGestor: true },
+        beforeEnter: () => {
+          const autenticacao = usarAutenticacaoStore();
+          if (!autenticacao.isAdministrativo) return "/minhas-turmas";
+        },
       },
       {
         // RF20 / Etapa 6.4: Página da Turma. As abas são rotas filhas com as URLs
@@ -126,6 +136,14 @@ const rotas: RouteRecordRaw[] = [
       {
         path: "meus-dados",
         component: PaginaMeusDados,
+        // Revisão de usabilidade (13/12/2026), FD1: Descartar e Salvar na barra fixa.
+        meta: { barraAcoes: true },
+      },
+      {
+        // Testes manuais das telas 8 a 11 (16/12/2026): consulta do Termo por quem já aceitou,
+        // dentro do layout, aberta por Meus Dados (o menu marca Meus Dados pelo prefixo).
+        path: "meus-dados/termo",
+        component: PaginaTermoConsulta,
       },
       {
         path: "minhas-turmas",

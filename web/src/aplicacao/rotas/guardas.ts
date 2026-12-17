@@ -47,6 +47,12 @@ export function aplicarGuardas(router: Router) {
       return { path: "/termo", query: { redirecionar: to.fullPath } };
     }
 
+    // Testes manuais das telas 8 a 11 (16/12/2026): /termo é só a tela do aceite. Quem já
+    // aceitou (favorito, endereço digitado) vai para a consulta, dentro do sistema.
+    if (telaTermo && autenticacao.autenticado && !autenticacao.termoPendente) {
+      return { path: "/meus-dados/termo", replace: true };
+    }
+
     if (requerAdmin && !autenticacao.isAdmin) {
       toastWarn(AVISO_RESTRITO_ADMIN, "Sem permissão");
       return "/";
