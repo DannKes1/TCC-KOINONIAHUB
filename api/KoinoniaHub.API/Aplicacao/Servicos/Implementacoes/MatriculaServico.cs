@@ -95,7 +95,8 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 Nome = m.Pessoa.Nome,
                 StatusPessoa = m.Pessoa.Situacao,
                 MatriculaAtiva = m.Ativo,
-                DataMatricula = m.DataMatricula
+                DataMatricula = m.DataMatricula,
+                DataSaida = m.DataSaida
             }).ToList();
         }
 
@@ -147,7 +148,8 @@ namespace KoinoniaHub.API.Aplicacao.Servicos.Implementacoes
                 Nome = matricula.Pessoa.Nome,
                 StatusPessoa = matricula.Pessoa.Situacao,
                 MatriculaAtiva = matricula.Ativo,
-                DataMatricula = matricula.DataMatricula
+                DataMatricula = matricula.DataMatricula,
+                DataSaida = matricula.DataSaida
             };
         }
 

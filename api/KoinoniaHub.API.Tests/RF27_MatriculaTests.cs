@@ -78,6 +78,30 @@ namespace KoinoniaHub.API.Tests
             Assert.Equal(1, await leitura.AlunosDepartamentos.CountAsync(m => m.DepartamentoId == turma.Id && m.PessoaId == pessoa.Id && m.Ativo));
         }
 
+        // Testes manuais das telas 4 e 5 (16/12/2026): a lista da aba Alunos traz a data de
+        // saída da matrícula inativa (campo aditivo DataSaida) e nula na ativa.
+        [Fact]
+        public async Task ListarAlunos_MatriculaInativa_TrazDataSaida_AtivaSemData()
+        {
+            var cenario = await CenarioAula.CriarAsync(_fabrica, "rf27s");
+            var admin = await CenarioAcessoPessoa.ClienteAutenticadoAsync(_fabrica, cenario.EmailAdmin);
+
+            var resposta = await admin.GetAsync($"/api/departamentos/{cenario.TurmaId}/alunos");
+
+            Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+            using var json = JsonDocument.Parse(await resposta.Content.ReadAsStringAsync());
+            var alunos = json.RootElement.EnumerateArray().ToList();
+            JsonElement Aluno(int matriculaId) => alunos.Single(a => a.GetProperty("matriculaId").GetInt32() == matriculaId);
+
+            var inativa = Aluno(cenario.MatriculaInativaId);
+            Assert.False(inativa.GetProperty("matriculaAtiva").GetBoolean());
+            Assert.StartsWith("2020-06-01T12:00:00", inativa.GetProperty("dataSaida").GetString());
+
+            var ativa = Aluno(cenario.MatriculaAId);
+            Assert.True(ativa.GetProperty("matriculaAtiva").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, ativa.GetProperty("dataSaida").ValueKind);
+        }
+
         private async Task<int> LerPessoaIdAsync(int matriculaId)
         {
             using var escopo = _fabrica.Services.CreateScope();
