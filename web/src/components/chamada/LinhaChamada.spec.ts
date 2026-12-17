@@ -97,7 +97,10 @@ describe("LinhaChamada", () => {
     expect(w.find('[data-testid="chamada-abrir-observacao"]').exists()).toBe(false);
     expect(w.find('[data-testid="chamada-observacao"]').exists()).toBe(false);
     expect(w.find('[data-testid="chamada-observacao-texto"]').text()).toContain("saída antecipada");
-    expect((w.find('[data-testid="chamada-presente"] input').element as HTMLInputElement).disabled).toBe(true);
+    // Revisão de usabilidade (13/12/2026): na aula fechada, etiqueta no lugar da caixa.
+    expect(w.find('[data-testid="chamada-presente"]').exists()).toBe(false);
+    expect(w.get('[data-testid="chamada-situacao"]').text()).toBe("Presente");
+    expect(w.find('[data-testid="chamada-observacao-texto"]').text()).toBe("Observação: saída antecipada");
 
     w.unmount();
   });
@@ -105,13 +108,25 @@ describe("LinhaChamada", () => {
   it("destaca a linha apontada pela API como sem registro", () => {
     const w = montar({}, { semRegistro: true });
     expect(w.find('[data-testid="chamada-linha"]').classes()).toContain("linha-chamada-sem-registro");
-    expect(w.text()).toContain("Sem registro");
+    expect(w.text()).toContain("Não marcado");
     // Ajuste C1: a etiqueta fica na linha de "+ observação", não na do nome.
-    expect(w.find('[data-testid="chamada-nome"]').text()).not.toContain("Sem registro");
+    expect(w.find('[data-testid="chamada-nome"]').text()).not.toContain("Não marcado");
     const etiqueta = w.find('.linha-chamada-obs [data-testid="chamada-sem-registro"]');
     expect(etiqueta.exists()).toBe(true);
-    expect(etiqueta.text()).toBe("Sem registro");
+    expect(etiqueta.text()).toBe("Não marcado");
     expect(w.find('.linha-chamada-obs [data-testid="chamada-abrir-observacao"]').exists()).toBe(true);
+    w.unmount();
+  });
+});
+
+// Revisão de usabilidade (13/12/2026): o campo diz para que serve, dentro do RNF 32.5
+// (justificativa administrativa da ausência), sem "recado".
+describe("LinhaChamada — texto do campo de observação", () => {
+  it("placeholder dentro do RNF 32.5", async () => {
+    const w = montar({ observacao: "atraso" });
+    expect(w.get('[data-testid="chamada-observacao"]').attributes("placeholder")).toBe(
+      "Motivo da falta, atraso ou saída (opcional)",
+    );
     w.unmount();
   });
 });

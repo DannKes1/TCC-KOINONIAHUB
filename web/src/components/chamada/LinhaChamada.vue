@@ -16,6 +16,10 @@ import type { LinhaChamada } from "../../aplicacao/dominio/chamada";
 // "Sem registro" fica na segunda linha, ao lado de "+ observação" (linha de altura
 // mínima), e não na linha do nome: com a observação fechada, o cartão tem a mesma
 // altura com e sem a etiqueta, e marcar ou desmarcar o aluno não muda a altura.
+// Revisão de usabilidade (13/12/2026): a caixa fica à esquerda do nome (decisão K), a
+// etiqueta diz "Não marcado", "+ observação" e "Remover" têm área de toque maior que o
+// desenho, e na aula fechada a caixa desabilitada (que parecia só desmarcada) dá lugar à
+// etiqueta Presente ou Ausente, como em Presenças da aula.
 const props = defineProps<{
   linha: LinhaChamada;
   somenteLeitura?: boolean;
@@ -74,6 +78,18 @@ function removerObservacao() {
     @keydown.space.prevent="alternar"
   >
     <div class="linha-chamada-principal">
+      <span v-if="!somenteLeitura" class="linha-chamada-caixa" @click.stop @keydown.stop>
+        <Checkbox
+          :modelValue="linha.presente"
+          :binary="true"
+          :disabled="desabilitado"
+          :inputId="`presente-${linha.alunoDepartamentoId}`"
+          :aria-label="`Presente: ${linha.nomeAluno}`"
+          data-testid="chamada-presente"
+          @update:modelValue="emit('update:presente', Boolean($event))"
+        />
+      </span>
+
       <div class="linha-chamada-texto">
         <span class="linha-chamada-nome" data-testid="chamada-nome">
           {{ linha.nomeAluno }}
@@ -98,11 +114,11 @@ function removerObservacao() {
             class="linha-chamada-obs-texto"
             data-testid="chamada-observacao-texto"
           >
-            Obs.: {{ linha.observacao }}
+            Observação: {{ linha.observacao }}
           </span>
           <Tag
             v-if="semRegistro"
-            value="Sem registro"
+            value="Não marcado"
             severity="warn"
             class="linha-chamada-tag"
             data-testid="chamada-sem-registro"
@@ -110,17 +126,12 @@ function removerObservacao() {
         </span>
       </div>
 
-      <span class="linha-chamada-caixa" @click.stop @keydown.stop>
-        <Checkbox
-          :modelValue="linha.presente"
-          :binary="true"
-          :disabled="somenteLeitura || desabilitado"
-          :inputId="`presente-${linha.alunoDepartamentoId}`"
-          :aria-label="`Presente: ${linha.nomeAluno}`"
-          data-testid="chamada-presente"
-          @update:modelValue="emit('update:presente', Boolean($event))"
-        />
-      </span>
+      <Tag
+        v-if="somenteLeitura"
+        :value="linha.presente ? 'Presente' : 'Ausente'"
+        :severity="linha.presente ? 'success' : 'danger'"
+        data-testid="chamada-situacao"
+      />
     </div>
 
     <div
@@ -131,7 +142,7 @@ function removerObservacao() {
     >
       <InputText
         :modelValue="linha.observacao ?? ''"
-        placeholder="Justificativa administrativa (opcional)"
+        placeholder="Motivo da falta, atraso ou saída (opcional)"
         maxlength="500"
         :disabled="desabilitado"
         data-testid="chamada-observacao"
@@ -197,7 +208,7 @@ function removerObservacao() {
   align-items: center;
   gap: 10px;
   min-height: 56px;
-  padding: 8px 12px 8px 14px;
+  padding: 4px 14px 4px 6px;
 }
 
 .linha-chamada-texto {
@@ -237,6 +248,7 @@ function removerObservacao() {
 }
 
 .botao-texto {
+  position: relative;
   background: none;
   border: none;
   padding: 2px 0;
@@ -246,6 +258,13 @@ function removerObservacao() {
   font-weight: 600;
   color: var(--ipb-verde, #234f32);
   cursor: pointer;
+}
+
+/* Área de toque maior que o desenho (28 px): errar por pouco não marca o aluno. */
+.botao-texto::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
 }
 
 .botao-texto:disabled {

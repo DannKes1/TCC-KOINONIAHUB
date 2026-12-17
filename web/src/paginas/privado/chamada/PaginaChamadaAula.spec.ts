@@ -3,6 +3,8 @@ import PrimeVue from "primevue/config";
 import Tooltip from "primevue/tooltip";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 
+import { createPinia, setActivePinia } from "pinia";
+import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
 import PaginaChamadaAula from "./PaginaChamadaAula.vue";
 import {
   setToastHandler,
@@ -61,8 +63,17 @@ function item(id: number, nome: string, registrado: boolean, presente = false): 
 
 const TODOS_REGISTRADOS = [item(1, "Ana", true), item(2, "Bia", true)];
 
-async function montar(itens: ItemChamadaCompletaVM[] = TODOS_REGISTRADOS) {
+async function montar(itens: ItemChamadaCompletaVM[] = TODOS_REGISTRADOS, perfil = "Professor") {
   vi.mocked(listarChamadaCompleta).mockImplementation(async () => itens.map((i) => ({ ...i })));
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  usarAutenticacaoStore().entrar({
+    ExpiraEm: new Date(Date.now() + 3600_000).toISOString(),
+    UsuarioId: 1,
+    EmailUsuario: "prof@teste.com",
+    Perfil: perfil,
+    IgrejaId: 1,
+  });
 
   const router: Router = createRouter({
     history: createMemoryHistory(),
@@ -77,7 +88,7 @@ async function montar(itens: ItemChamadaCompletaVM[] = TODOS_REGISTRADOS) {
 
   const wrapper = mount({ template: "<RouterView />" }, {
     attachTo: document.body,
-    global: { plugins: [router, PrimeVue], directives: { tooltip: Tooltip } },
+    global: { plugins: [pinia, router, PrimeVue], directives: { tooltip: Tooltip } },
   });
   await flushPromises();
   return { wrapper, router };
@@ -154,9 +165,11 @@ describe("PaginaChamadaAula", () => {
 
       const linhas = wrapper.findAll('[data-testid="chamada-linha"]');
       expect(linhas.map((l) => l.classes().includes("linha-chamada-sem-registro"))).toEqual([false, true, true]);
-      expect(wrapper.get('[data-testid="chamada-mensagem"]').text()).toContain("2 alunos sem registro");
-      // Sem alteração: o que está na tela é o que a API devolveu.
-      expect(wrapper.get('[data-testid="chamada-estado-salvo"]').text()).toContain("Tudo salvo");
+      expect(wrapper.get('[data-testid="chamada-mensagem"]').text()).toBe(
+        "2 alunos sem marca. Marque quem veio. Ao salvar, quem ficar sem marca conta como ausente.",
+      );
+      // R2-CH4: sem alteração mas com aluno sem marca, a chamada ainda não foi feita.
+      expect(wrapper.get('[data-testid="chamada-estado-salvo"]').text()).toContain("Chamada ainda não salva");
       wrapper.unmount();
     });
 
@@ -168,7 +181,7 @@ describe("PaginaChamadaAula", () => {
 
       const linhas = wrapper.findAll('[data-testid="chamada-linha"]');
       expect(linhas.map((l) => l.classes().includes("linha-chamada-sem-registro"))).toEqual([false, false, true]);
-      expect(wrapper.get('[data-testid="chamada-mensagem"]').text()).toContain("1 aluno sem registro");
+      expect(wrapper.get('[data-testid="chamada-mensagem"]').text()).toContain("1 aluno sem marca");
       wrapper.unmount();
     });
 
@@ -361,7 +374,7 @@ describe("PaginaChamadaAula", () => {
       const linhas = wrapper.findAll('[data-testid="chamada-linha"]');
       expect(linhas.map((l) => l.get('[data-testid="chamada-nome"]').text())).toEqual(["Ana", "Bia", "Caio"]);
       expect(linhas.map((l) => l.classes().includes("linha-chamada-sem-registro"))).toEqual([false, false, true]);
-      expect(wrapper.get('[data-testid="chamada-mensagem"]').text()).toContain("1 aluno sem registro");
+      expect(wrapper.get('[data-testid="chamada-mensagem"]').text()).toContain("1 aluno sem marca");
       expect(toasts).not.toContain("Aula consolidada com sucesso.");
       wrapper.unmount();
     });
@@ -387,8 +400,58 @@ describe("PaginaChamadaAula", () => {
 
       expect(consolidarAula).not.toHaveBeenCalled();
       const linhas = wrapper.findAll('[data-testid="chamada-linha"]');
-      expect(linhas[0]!.get('[data-testid="chamada-presente"] input').element).toHaveProperty("checked", false);
+      expect(linhas[0]!.get('[data-testid="chamada-situacao"]').text()).toBe("Ausente");
       expect(wrapper.text()).toContain(MENSAGEM);
+      wrapper.unmount();
+    });
+  });
+
+  // Revisão de usabilidade (13/12/2026), CH2, CH3, R2-CH1 e R2-CH6: mensagem da aula
+  // fechada por perfil, resumo em texto no modo leitura, dica e explicação do Consolidar.
+  describe("aula fechada e textos da revisão de usabilidade", () => {
+    async function aulaComo(situacao: string) {
+      const base = await obterAula(5);
+      vi.mocked(obterAula).mockResolvedValueOnce({ ...base, situacao, quantidadeVisitantes: 3 } as never);
+    }
+
+    it("Consolidada: o Admin lê onde reabrir; o Professor, a quem pedir; resumo em texto", async () => {
+      await aulaComo("Consolidada");
+      const admin = await montar(TODOS_REGISTRADOS, "Admin");
+      expect(admin.wrapper.get('[data-testid="chamada-mensagem"]').text()).toBe(
+        "Aula Consolidada. A chamada não pode ser alterada. Para corrigir, use Reabrir aula no menu ⋮ da aba Aulas da turma.",
+      );
+      expect(admin.wrapper.get('[data-testid="chamada-resumo"]').text().replace(/\s+/g, " ")).toBe(
+        "Presentes: 0 de 2 · Visitantes: 3",
+      );
+      expect(admin.wrapper.find('[data-testid="chamada-visitantes"]').exists()).toBe(false);
+      admin.wrapper.unmount();
+
+      await aulaComo("Consolidada");
+      const prof = await montar(TODOS_REGISTRADOS, "Professor");
+      expect(prof.wrapper.get('[data-testid="chamada-mensagem"]').text()).toBe(
+        "Aula Consolidada. A chamada não pode ser alterada. Para corrigir, fale com o Administrador.",
+      );
+      prof.wrapper.unmount();
+    });
+
+    it("Não realizada: mensagem curta e o mesmo final por perfil", async () => {
+      await aulaComo("NaoRealizada");
+      const { wrapper } = await montar(TODOS_REGISTRADOS, "Professor");
+      expect(wrapper.get('[data-testid="chamada-mensagem"]').text()).toBe(
+        "Aula Não realizada. Não tem presenças e não conta na frequência. Para corrigir, fale com o Administrador.",
+      );
+      wrapper.unmount();
+    });
+
+    it("Em aberto no computador: dica, Visitantes com a explicação, explicação do Consolidar e Tudo salvo", async () => {
+      const { wrapper } = await montar();
+      expect(wrapper.get('[data-testid="chamada-dica"]').text()).toBe("Clique no nome de quem veio.");
+      expect(wrapper.text()).toContain("Quem veio e não é da turma");
+      expect(wrapper.get('[data-testid="chamada-explica-consolidar"]').text()).toBe(
+        "Consolidar fecha a chamada. Depois ela não muda.",
+      );
+      expect(wrapper.get('[data-testid="chamada-estado-salvo"]').text()).toContain("Tudo salvo");
+      expect(wrapper.get('[data-testid="chamada-lista"]').attributes("style")).toContain("grid-template-rows: repeat(1, auto)");
       wrapper.unmount();
     });
   });

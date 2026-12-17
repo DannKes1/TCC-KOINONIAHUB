@@ -93,11 +93,10 @@ describe("PaginaPresencasAula (CSU09 FA4, ajuste A3: visitantes)", () => {
     vi.mocked(listarPresencasRegistradas).mockReset();
   });
 
-  it("mostra Registros, Presentes, Ausentes e o total de visitantes gravado na aula", async () => {
+  it("mostra Presentes, Ausentes e o total de visitantes gravado na aula (sem o cartão Registros)", async () => {
     const wrapper = await montar(3);
 
     expect(indicadores(wrapper)).toEqual([
-      ["Registros", "2"],
       ["Presentes", "1"],
       ["Ausentes", "1"],
       ["Visitantes", "3"],
@@ -111,12 +110,32 @@ describe("PaginaPresencasAula (CSU09 FA4, ajuste A3: visitantes)", () => {
     const wrapper = await montar(0);
 
     expect(indicadores(wrapper)).toEqual([
-      ["Registros", "2"],
       ["Presentes", "1"],
       ["Ausentes", "1"],
       ["Visitantes", "0"],
     ]);
 
+    wrapper.unmount();
+  });
+});
+
+// Revisão de usabilidade (13/12/2026), PR1 e desenho 6.6: o momento da chamada vai para o
+// subtítulo (sai das linhas), o ⋮ que só tinha Recarregar sai e cada linha tem nome e
+// etiqueta.
+describe("PaginaPresencasAula — revisão de usabilidade", () => {
+  it("subtítulo com a chamada registrada, sem ⋮ e sem 'Registrado em' nas linhas", async () => {
+    const wrapper = await montar(0);
+
+    const quando = new Date("2026-11-08T13:00:00Z");
+    const esperado = `${quando.toLocaleDateString("pt-BR")} às ${quando.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+    expect(wrapper.find(".page-header-subtitulo").text()).toBe(`Samuel · Tema · chamada registrada em ${esperado}`);
+    expect(wrapper.find('[data-testid="menu-acoes"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Registrado em");
+    const linhas = wrapper.findAll('[data-testid="presenca-cartao"]');
+    expect(linhas.map((l) => [l.find(".presenca-nome").text(), l.find(".p-tag").text()])).toEqual([
+      ["Ana", "Presente"],
+      ["Bia", "Ausente"],
+    ]);
     wrapper.unmount();
   });
 });

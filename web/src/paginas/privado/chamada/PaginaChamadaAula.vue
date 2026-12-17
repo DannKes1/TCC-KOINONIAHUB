@@ -11,6 +11,8 @@ import BarraAcoesFixa from "../../../components/ui/BarraAcoesFixa.vue";
 import LinhaChamada from "../../../components/chamada/LinhaChamada.vue";
 
 import { voltarDaAula } from "../../../aplicacao/rotas/origemNavegacao";
+import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
+import { usarTelaCompacta } from "../../../aplicacao/composables/usarTelaCompacta";
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 import { usarAcaoUnica } from "../../../aplicacao/composables/usarAcaoUnica";
 import {
@@ -58,6 +60,8 @@ import type { AulaVM } from "../../../aplicacao/modelos/dtos";
 // confirmação.
 const route = useRoute();
 const confirm = useConfirm();
+const autenticacao = usarAutenticacaoStore();
+const compacta = usarTelaCompacta();
 
 const { carregando, erro, run } = useAsync();
 
@@ -108,39 +112,60 @@ function semRegistro(alunoDepartamentoId: number) {
   return idsSemRegistroVisiveis.value.has(alunoDepartamentoId);
 }
 
+// Revisão de usabilidade (13/12/2026), CH2: na aula fechada, o Admin lê onde reabrir
+// (antes lia "Apenas o Administrador pode reabri-la"); os demais, a quem pedir.
+const comoCorrigir = computed(() =>
+  autenticacao.isAdmin
+    ? "Para corrigir, use Reabrir aula no menu ⋮ da aba Aulas da turma."
+    : "Para corrigir, fale com o Administrador.",
+);
+
 // Uma mensagem por vez: erro da API > chamada incompleta > aula fechada.
 const mensagem = computed<{ texto: string; tipo: "erro" | "aviso" } | null>(() => {
   if (erro.value) return { texto: erro.value, tipo: "erro" };
 
+  // R2-CH5: o aviso curto, com o número que o professor confere.
   const semRegistroTotal = semRegistroLista.value.length;
   if (semRegistroTotal > 0 && !somenteLeitura.value) {
     return {
       tipo: "aviso",
-      texto:
-        semRegistroTotal === 1
-          ? "1 aluno sem registro de presença ou ausência (destacado na lista). Marque presente quem veio. Ao salvar ou consolidar, quem ficar sem marcação será registrado como ausente."
-          : `${semRegistroTotal} alunos sem registro de presença ou ausência (destacados na lista). Marque presente quem veio. Ao salvar ou consolidar, quem ficar sem marcação será registrado como ausente.`,
+      texto: `${semRegistroTotal === 1 ? "1 aluno" : `${semRegistroTotal} alunos`} sem marca. Marque quem veio. Ao salvar, quem ficar sem marca conta como ausente.`,
     };
   }
 
   if (aula.value?.situacao === "Consolidada") {
     return {
       tipo: "aviso",
-      texto:
-        "Esta aula está consolidada. A chamada está em modo somente leitura. Apenas o Administrador pode reabri-la para correção.",
+      texto: `Aula Consolidada. A chamada não pode ser alterada. ${comoCorrigir.value}`,
     };
   }
 
   if (aula.value?.situacao === "NaoRealizada") {
     return {
       tipo: "aviso",
-      texto:
-        "Esta aula foi marcada como Não realizada: não possui registros de presença e não entra nos cálculos de frequência. Apenas o Administrador pode reabri-la.",
+      texto: `Aula Não realizada. Não tem presenças e não conta na frequência. ${comoCorrigir.value}`,
     };
   }
 
   return null;
 });
+
+// R2-CH4: "Tudo salvo" só quando todos os alunos têm registro. Sem alteração e com aluno
+// sem marca, a chamada ainda não foi feita.
+const estadoSalvo = computed(() => {
+  if (alterado.value) return { texto: "Alterações não salvas", pendente: true };
+  if (semRegistroLista.value.length > 0) return { texto: "Chamada ainda não salva", pendente: true };
+  return { texto: "Tudo salvo", pendente: false };
+});
+
+// R2-CH1: no computador, duas colunas lidas de cima para baixo, como a lista em papel.
+// As linhas da grade vêm do número de alunos (a observação abre no lugar, sem passar nomes
+// para a outra coluna).
+const estiloLista = computed(() =>
+  compacta.value || linhas.value.length === 0
+    ? undefined
+    : { gridTemplateRows: `repeat(${Math.ceil(linhas.value.length / 2)}, auto)` },
+);
 
 // Voltar para a Página da Turma (RF20), aba Aulas; o rótulo é o nome da turma.
 // Volta para a aba Aulas de onde veio, com o filtro de situação que estava na URL.
@@ -166,6 +191,7 @@ const itensMenu = computed<MenuItem[]>(() => [
   {
     label: "Recarregar",
     icon: "pi pi-refresh",
+    testid: "chamada-recarregar",
     command: () => void recarregar(),
   },
   {
@@ -450,44 +476,59 @@ onBeforeUnmount(() => {
     />
 
     <LoadingOverlay :loading="carregando" texto="Carregando chamada...">
-      <div class="chamada-resumo" data-testid="chamada-resumo">
-        <div class="chamada-resumo-presentes">
-          <strong data-testid="chamada-contador">
-            Presentes: {{ resumo.presentes }} de {{ resumo.total }}
-          </strong>
-          <Button
-            v-if="!somenteLeitura"
-            label="Marcar todos presentes"
-            icon="pi pi-check-circle"
-            text
-            size="small"
-            class="chamada-marcar-todos"
-            :disabled="carregando || linhas.length === 0"
-            data-testid="chamada-marcar-todos"
-            @click="marcarTodosPresentes"
-          />
-        </div>
+      <!-- Aula fechada: o resumo como texto (as setas desabilitadas pareciam editáveis). -->
+      <p v-if="somenteLeitura" class="chamada-resumo-leitura" data-testid="chamada-resumo">
+        <strong data-testid="chamada-contador">Presentes: {{ resumo.presentes }} de {{ resumo.total }}</strong>
+        <span data-testid="chamada-visitantes-texto"> · Visitantes: {{ visitantes }}</span>
+      </p>
 
-        <label class="chamada-visitantes" for="qtd-visitantes">
-          <span title="Pessoas sem matrícula que participaram da aula. A contagem é salva com a chamada.">
-            Visitantes
-          </span>
+      <!-- R2-CH2: as ferramentas juntas, à esquerda, acima da lista. No computador o
+           contador fica só na barra de baixo; no celular, também aqui em cima. -->
+      <div v-else class="chamada-resumo" data-testid="chamada-resumo">
+        <strong v-if="compacta" class="chamada-resumo-presentes" data-testid="chamada-contador">
+          Presentes: {{ resumo.presentes }} de {{ resumo.total }}
+        </strong>
+        <Button
+          label="Marcar todos presentes"
+          icon="pi pi-check-circle"
+          severity="secondary"
+          outlined
+          class="chamada-marcar-todos"
+          :disabled="carregando || linhas.length === 0"
+          data-testid="chamada-marcar-todos"
+          @click="marcarTodosPresentes"
+        />
+
+        <div class="chamada-visitantes">
+          <label for="qtd-visitantes" class="chamada-visitantes-rotulo">
+            <span>Visitantes</span>
+            <small>Quem veio e não é da turma</small>
+          </label>
           <InputNumber
             v-model="visitantes"
             inputId="qtd-visitantes"
             :min="0"
             :max="999"
             showButtons
-            :disabled="carregando || somenteLeitura"
-            :inputStyle="{ width: '5.5rem' }"
+            buttonLayout="horizontal"
+            incrementButtonIcon="pi pi-plus"
+            decrementButtonIcon="pi pi-minus"
+            :disabled="carregando"
+            :inputStyle="{ width: '4rem', textAlign: 'center' }"
+            data-testid="chamada-visitantes"
           />
-        </label>
+        </div>
       </div>
 
-      <div class="chamada-lista" data-testid="chamada-lista">
+      <p v-if="!somenteLeitura && !compacta && linhas.length > 0" class="chamada-dica" data-testid="chamada-dica">
+        Clique no nome de quem veio.
+      </p>
+
+      <div class="chamada-lista" :style="estiloLista" data-testid="chamada-lista">
         <LinhaChamada
-          v-for="linha in linhas"
+          v-for="(linha, indice) in linhas"
           :key="linha.alunoDepartamentoId"
+          :class="{ 'linha-coluna-direita': indice >= Math.ceil(linhas.length / 2) }"
           :linha="linha"
           :somenteLeitura="somenteLeitura"
           :desabilitado="carregando"
@@ -502,17 +543,23 @@ onBeforeUnmount(() => {
       </div>
     </LoadingOverlay>
 
-    <BarraAcoesFixa v-if="!somenteLeitura" rotulo="Ações da chamada">
+    <!-- R2-CH3: resumo e botões dentro da largura da lista (antes a 1200 px dela). -->
+    <BarraAcoesFixa v-if="!somenteLeitura" rotulo="Ações da chamada" larguraConteudo="1120px">
       <template #resumo>
-        <strong>Presentes: {{ resumo.presentes }} de {{ resumo.total }}</strong>
+        <strong :data-testid="compacta ? undefined : 'chamada-contador'">
+          Presentes: {{ resumo.presentes }} de {{ resumo.total }}
+        </strong>
         <span
           class="chamada-estado-salvo"
-          :class="{ 'chamada-estado-pendente': alterado }"
+          :class="{ 'chamada-estado-pendente': estadoSalvo.pendente }"
           data-testid="chamada-estado-salvo"
         >
-          <i :class="alterado ? 'pi pi-pencil' : 'pi pi-check'" aria-hidden="true"></i>
-          {{ alterado ? "Alterações não salvas" : "Tudo salvo" }}
+          <i :class="estadoSalvo.pendente ? 'pi pi-pencil' : 'pi pi-check'" aria-hidden="true"></i>
+          {{ estadoSalvo.texto }}
         </span>
+        <small class="chamada-explica-consolidar" data-testid="chamada-explica-consolidar">
+          Consolidar fecha a chamada. Depois ela não muda.
+        </small>
       </template>
       <Button
         label="Salvar chamada"
@@ -540,30 +587,54 @@ onBeforeUnmount(() => {
 .chamada-resumo {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
+  gap: 12px 24px;
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
 
 .chamada-resumo-presentes {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
   font-size: 15px;
   color: #222;
 }
 
+.chamada-resumo-leitura {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: #222;
+}
+
+/* CH1: alvo de 44 px (antes 36). */
 .chamada-marcar-todos {
-  min-height: 36px;
+  min-height: 44px;
 }
 
 .chamada-visitantes {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+}
+
+.chamada-visitantes-rotulo {
+  display: flex;
+  flex-direction: column;
   font-size: 14px;
+  color: #222;
+}
+
+.chamada-visitantes-rotulo small {
+  font-size: 12.5px;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
+/* CH1: − e + de 44 px no lugar das setas empilhadas de 20 px. */
+.chamada-visitantes :deep(.p-inputnumber-button) {
+  width: 44px;
+  min-height: 44px;
+}
+
+.chamada-dica {
+  margin: 0 0 8px;
+  font-size: 13.5px;
   color: var(--ipb-cinza, #4d4d4d);
 }
 
@@ -599,32 +670,38 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-/* Desktop (corretiva da 6.4-B): a lista aproveita a largura — cada aluno é um
-   cartão numa grade; no celular continua uma coluna só, como estava. */
+.chamada-explica-consolidar {
+  font-size: 12.5px;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
+/* Computador (R2-CH1): até 1120 px, duas colunas lidas de cima para baixo (as linhas da
+   grade vêm do Vue), linha de 48 px com divisória, sem o cartão de borda de cada aluno. */
 @media (min-width: 769px) {
+  .pagina-chamada > :not(.barra-acoes-fixa) {
+    max-width: 1120px;
+  }
+
+  /* Testes manuais das telas 6 e 7 (16/12/2026): sem `align-items: start`, a célula estica
+     até a altura da linha da grade. Ao abrir a observação de um aluno, a célula vizinha na
+     outra coluna acompanha a altura, com o fundo e a divisória até a base, sem bloco branco. */
   .chamada-lista {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 10px;
-    align-items: start;
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    overflow: visible;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+  }
+
+  .chamada-lista :deep(.linha-coluna-direita) {
+    border-left: 1px solid #eef0ee;
   }
 
   .chamada-lista :deep(.linha-chamada),
   .chamada-lista :deep(.linha-chamada:last-child) {
-    border: 1px solid var(--ipb-cinza-borda, #e2e2e2);
-    border-radius: 10px;
+    border-bottom: 1px solid #eef0ee;
   }
 
-  .chamada-lista :deep(.linha-chamada-presente) {
-    border-color: #b9dcc4;
-  }
-
-  .chamada-lista :deep(.linha-chamada-sem-registro) {
-    border-color: #f0c68a;
+  .chamada-lista :deep(.linha-chamada-principal) {
+    min-height: 48px;
   }
 
   .chamada-lista .chamada-vazia {
@@ -634,7 +711,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 768px) {
   .chamada-resumo {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
     gap: 8px;
   }
@@ -642,6 +719,10 @@ onBeforeUnmount(() => {
   .chamada-visitantes {
     width: 100%;
     justify-content: space-between;
+  }
+
+  .chamada-explica-consolidar {
+    display: none;
   }
 }
 </style>
