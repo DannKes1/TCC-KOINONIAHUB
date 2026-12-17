@@ -10,6 +10,7 @@ import ListaAulasPendentes from "../../../components/ui/ListaAulasPendentes.vue"
 import CartaoItem from "../../../components/ui/CartaoItem.vue";
 
 import { useAsync } from "../../../aplicacao/composables/useAsync";
+import { plural } from "../../../aplicacao/dominio/plural";
 import { usarTelaCompacta } from "../../../aplicacao/composables/usarTelaCompacta";
 import { voltarDaMinhaFrequencia } from "../../../aplicacao/rotas/origemNavegacao";
 
@@ -84,9 +85,17 @@ const periodoFormatado = computed(() => {
 // Ajuste D1: aberta pelo Painel, volta para o Painel; nos demais casos, Minhas Turmas.
 const voltar = computed(() => voltarDaMinhaFrequencia());
 
-// Ajuste D3: o subtítulo diz de que turma é a frequência.
+// Ajuste D3: o subtítulo diz de que turma é a frequência. Revisão de usabilidade
+// (13/12/2026), MF2: só o nome (o prefixo "Turma" repetia em "Turma Turma Jovens").
 const subtitulo = computed(() =>
-  dados.value ? `Turma ${dados.value.nomeDepartamento}` : "Sua presença nesta turma",
+  dados.value ? dados.value.nomeDepartamento : "Sua presença nesta turma",
+);
+
+// MF1 (decisão B): na tela do aluno, "chamada fechada" no lugar de "consolidada".
+const legenda = computed(() =>
+  dados.value
+    ? `${plural(Number(dados.value.presentes), "presença", "presenças")} em ${plural(aulasComChamada.value, "aula", "aulas")} com chamada fechada.`
+    : "",
 );
 
 async function carregar() {
@@ -116,14 +125,14 @@ onMounted(carregar);
 
     <LoadingOverlay :loading="carregando" texto="Carregando sua frequência...">
       <div v-if="dados" class="conteudo">
+        <!-- MF2: o texto num só elemento (com display: flex cada pedaço virava uma coluna). -->
         <p v-if="periodoFormatado" class="periodo" data-testid="minha-frequencia-periodo">
           <i class="pi pi-calendar" aria-hidden="true"></i>
-          Período: <strong>{{ periodoFormatado }}</strong> (últimos 90 dias). Só
-          aulas Consolidadas entram no cálculo.
+          <span>Últimos 90 dias (<strong>{{ periodoFormatado }}</strong>). Só contam as aulas com chamada fechada.</span>
         </p>
         <div class="grade-indicadores">
           <CardIndicador
-            rotulo="% Presença"
+            rotulo="Frequência"
             :valor="percentualTexto"
             icone="pi pi-chart-line"
             :tom="tomPresenca"
@@ -141,14 +150,14 @@ onMounted(carregar);
             :tom="tomFaltas"
           />
           <CardIndicador
-            rotulo="Aulas consolidadas"
+            rotulo="Aulas com chamada fechada"
             :valor="dados.totalAulas"
             icone="pi pi-calendar"
           />
         </div>
 
         <!-- CSU07: só aulas Consolidadas entram no cálculo; as em aberto já ocorridas ficam à parte. -->
-        <ListaAulasPendentes :aulas="dados.aulasPendentes" />
+        <ListaAulasPendentes :aulas="dados.aulasPendentes" publico="aluno" />
 
         <div v-if="aulasComChamada > 0" class="card-bloco">
           <h3 class="titulo-secao">Frequência na turma</h3>
@@ -160,10 +169,7 @@ onMounted(carregar);
             />
             <span class="valor-progresso">{{ percentualTexto }}</span>
           </div>
-          <p class="legenda">
-            {{ dados.presentes }} presença(s) em {{ aulasComChamada }} aula(s)
-            consolidada(s).
-          </p>
+          <p class="legenda" data-testid="minha-frequencia-legenda">{{ legenda }}</p>
         </div>
 
         <div class="card-bloco">
@@ -171,7 +177,7 @@ onMounted(carregar);
 
           <InlineMessage
             v-if="dados.aulas.length === 0"
-            texto="Nenhuma aula consolidada neste período."
+            texto="Ainda não há aulas com a chamada fechada neste período."
             tipo="info"
           />
 
@@ -193,6 +199,7 @@ onMounted(carregar);
             v-else
             :value="dados.aulas"
             paginator
+            :alwaysShowPaginator="false"
             :rows="10"
             rowHover
             dataKey="aulaId"
@@ -244,9 +251,10 @@ onMounted(carregar);
   gap: 14px;
 }
 
+/* R2-LG3: cartões de número com até 260 px (a 1920 cada um tinha 386 px para um número). */
 .grade-indicadores {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(180px, 260px));
   gap: 12px;
 }
 

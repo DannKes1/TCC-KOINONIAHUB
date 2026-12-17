@@ -7,6 +7,7 @@ import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import FieldError from "../../../components/ui/FieldError.vue";
+import BarraAcoesFixa from "../../../components/ui/BarraAcoesFixa.vue";
 
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 import { usarFormularioDialogo } from "../../../aplicacao/composables/usarFormularioDialogo";
@@ -26,7 +27,7 @@ import {
 } from "../../../aplicacao/servicos/meusDadosServico";
 
 import type { MeusDadosVM } from "../../../aplicacao/servicos/meusDadosServico";
-import { rotuloMeioAceite } from "../../../aplicacao/servicos/termoServico";
+import { resumirMeuAceite } from "../../../aplicacao/dominio/termoUsuario";
 
 const autenticacao = usarAutenticacaoStore();
 
@@ -166,55 +167,22 @@ function descartarAlteracoes() {
   }
 }
 
-// RF43: "Termo de Uso e Sigilo — versão X, aceito em DD/MM/AAAA (meio)".
-const resumoAceiteTermo = computed(() => {
-  const aceite = dadosOriginais.value?.aceiteTermo;
-  if (!aceite) return null;
-  const data = new Date(aceite.aceitoEm);
-  const quando = Number.isNaN(data.getTime())
-    ? ""
-    : data.toLocaleString("pt-BR", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-  const meio = rotuloMeioAceite(aceite.meio);
-  const sufixoMeio = meio ? ` (${meio})` : "";
-  return {
-    versao: aceite.versao,
-    vigente: aceite.vigente,
-    texto: `Versão ${aceite.versao}, aceito em ${quando}${sufixoMeio}`,
-  };
-});
+// RF43: "Termo de Uso e Sigilo — versão X, aceito em DD/MM/AAAA (meio)". A mesma função
+// monta o quadro do aceite na consulta do Termo.
+const resumoAceiteTermo = computed(() => resumirMeuAceite(dadosOriginais.value?.aceiteTermo));
 
 onMounted(carregar);
 </script>
 
 <template>
-  <div class="page-container">
+  <!-- Revisão de usabilidade (13/12/2026): formulário com até 920 px (FD1, regra de
+       largura) e Descartar e Salvar na barra fixa de baixo, à vista em qualquer ponto da
+       rolagem (antes só no topo, a 360 px longe do último campo). -->
+  <div class="page-container pagina-formulario pagina-meus-dados">
     <PageHeader
       titulo="Meus Dados"
       subtitulo="Atualize seus dados de contato e endereço"
-    >
-      <template #acoes>
-        <Button
-          label="Descartar"
-          icon="pi pi-undo"
-          severity="secondary"
-          :disabled="salvando || carregando"
-          @click="descartarAlteracoes"
-        />
-        <Button
-          label="Salvar"
-          icon="pi pi-check"
-          :loading="salvando"
-          :disabled="carregando"
-          @click="salvar"
-        />
-      </template>
-    </PageHeader>
+    />
 
     <InlineMessage :texto="erro" tipo="erro" />
 
@@ -239,14 +207,6 @@ onMounted(carregar);
           </div>
           <div style="font-weight: 600">{{ dadosOriginais.nome }}</div>
         </div>
-        <div>
-          <div
-            style="font-size: 11px; opacity: 0.75; text-transform: uppercase"
-          >
-            Situação
-          </div>
-          <div>{{ dadosOriginais.situacao || "-" }}</div>
-        </div>
         <div data-testid="meus-dados-termo">
           <div
             style="font-size: 11px; opacity: 0.75; text-transform: uppercase"
@@ -260,20 +220,22 @@ onMounted(carregar);
             </span>
           </div>
           <div v-else style="color: #8a5b00">Aceite pendente</div>
-          <RouterLink to="/termo" style="font-size: 12px">
-            Ver o termo
+          <!-- FD3: botão de 44 px no lugar do link de 12 px. -->
+          <RouterLink to="/meus-dados/termo" class="meus-dados-ver-termo" data-testid="meus-dados-ver-termo">
+            <i class="pi pi-file" aria-hidden="true"></i>
+            Ver o Termo de Uso
           </RouterLink>
         </div>
       </div>
 
       <InlineMessage
         v-if="!isAdministrativo"
-        texto="Para alterar nome ou situação, fale com a secretaria/administração da igreja."
+        texto="Para mudar nome ou situação, fale com a secretaria da igreja."
         tipo="info"
       />
       <InlineMessage
         v-else
-        texto="Para editar nome ou situação (de qualquer pessoa, incluindo o seu), use a tela Pessoas."
+        texto="Para mudar nome ou situação, use a tela Pessoas."
         tipo="info"
       />
 
@@ -364,21 +326,69 @@ onMounted(carregar);
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="meus-dados-uf">Estado (UF)</label>
+          <label for="meus-dados-uf">UF</label>
           <InputText
             id="meus-dados-uf"
             v-model="form.estado"
             maxlength="2"
-            placeholder="SP"
+            placeholder="UF"
           />
           <FieldError :texto="erroDoCampo('Estado', 'estado')" />
         </div>
       </div>
     </LoadingOverlay>
+
+    <BarraAcoesFixa rotulo="Ações de Meus Dados" larguraConteudo="920px">
+      <Button
+        label="Descartar"
+        icon="pi pi-undo"
+        severity="secondary"
+        outlined
+        :disabled="salvando || carregando"
+        @click="descartarAlteracoes"
+      />
+      <Button
+        label="Salvar"
+        icon="pi pi-check"
+        class="acao-principal"
+        :loading="salvando"
+        :disabled="carregando"
+        @click="salvar"
+      />
+    </BarraAcoesFixa>
   </div>
 </template>
 
 <style scoped>
+/* A barra precisa do <main> sem overflow (meta barraAcoes), e aí a regra global de 920 px
+   não vale: a página limita os próprios blocos e ocupa a altura para a barra ir ao fim. */
+.pagina-meus-dados {
+  flex: 1 0 auto;
+}
+
+.pagina-meus-dados > :not(.barra-acoes-fixa) {
+  max-width: 920px;
+}
+
+.meus-dados-ver-termo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--ipb-verde, #234f32);
+  border-radius: var(--radius-sm, 6px);
+  color: var(--ipb-verde, #234f32);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.meus-dados-ver-termo:hover {
+  background: var(--ipb-verde-bg, #edf5f0);
+}
+
 /* Proporções do desktop preservadas; no celular (Etapa 6.3) os campos empilham. */
 .grade-endereco {
   display: grid;

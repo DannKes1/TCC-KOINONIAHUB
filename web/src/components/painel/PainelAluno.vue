@@ -247,8 +247,14 @@ defineExpose({ carregar });
                   data-testid="painel-aluno-turma"
                 >
                   <template #chips>
-                    <span class="stat-card-valor painel-aluno-percentual" data-testid="painel-aluno-percentual">
-                      {{ formatarFrequencia(frequenciaDaTurma(t.frequencia)) }}
+                    <!-- R2-LG6: o traço sozinho parecia um botão de minimizar; ganha o rótulo. -->
+                    <span class="stat-card-valor painel-aluno-percentual">
+                      <small
+                        v-if="frequenciaDaTurma(t.frequencia) === null"
+                        class="painel-aluno-percentual-rotulo"
+                        data-testid="painel-aluno-percentual-rotulo"
+                      >Frequência:</small>
+                      <span data-testid="painel-aluno-percentual">{{ formatarFrequencia(frequenciaDaTurma(t.frequencia)) }}</span>
                     </span>
                   </template>
                   <template #meta>
@@ -470,6 +476,13 @@ defineExpose({ carregar });
   margin: 0;
   line-height: 1.1;
   white-space: nowrap;
+}
+
+.painel-aluno-percentual-rotulo {
+  margin-right: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ipb-cinza, #4d4d4d);
 }
 
 .painel-aluno-trilha-legenda {

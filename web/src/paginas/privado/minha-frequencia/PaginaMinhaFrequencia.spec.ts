@@ -8,7 +8,8 @@ import { obterMinhaFrequencia } from "../../../aplicacao/servicos/meusDadosServi
 import { esquecerOrigens, registrarOrigem } from "../../../aplicacao/rotas/origemNavegacao";
 
 // Ajustes D1 e D3: aberta pelo Painel, Minha frequência volta para o Painel; pelas outras
-// telas (ou sem origem conhecida), para Minhas Turmas. O subtítulo diz "Turma <nome>".
+// telas (ou sem origem conhecida), para Minhas Turmas. O subtítulo diz o nome da turma
+// (revisão de usabilidade, 13/12/2026: sem o prefixo "Turma", que repetia).
 // Serviço da API simulado.
 const compacta = ref(true);
 vi.mock("../../../aplicacao/composables/usarTelaCompacta", () => ({
@@ -56,11 +57,11 @@ describe("PaginaMinhaFrequencia — voltar e cabeçalho (ajustes D1 e D3)", () =
     esquecerOrigens();
   });
 
-  it("o subtítulo é \"Turma <nome>\"", async () => {
+  it("o subtítulo é o nome da turma, sem o prefixo \"Turma\"", async () => {
     const { wrapper } = await montar("/minhas-turmas", "/departamentos/7/minha-frequencia");
 
     expect(wrapper.get("h2.page-header-titulo").text()).toBe("Minha frequência");
-    expect(wrapper.get(".page-header-subtitulo").text()).toBe("Turma Jovens");
+    expect(wrapper.get(".page-header-subtitulo").text()).toBe("Jovens");
     expect(wrapper.get('[data-testid="minha-frequencia-periodo"]').text()).toContain("16/08/2026 a 14/11/2026");
     wrapper.unmount();
   });
@@ -99,7 +100,9 @@ describe("PaginaMinhaFrequencia — sem \"Não registrado\" (quarto grupo)", () 
     } as any);
     const { wrapper } = await montar("/departamentos/7/minha-frequencia");
 
-    expect(wrapper.text()).toContain("2 presença(s) em 3 aula(s)");
+    expect(wrapper.get('[data-testid="minha-frequencia-legenda"]').text()).toBe(
+      "2 presenças em 3 aulas com chamada fechada.",
+    );
     expect(wrapper.text()).not.toContain("Não registrado");
     expect(wrapper.text()).not.toContain("ainda não tiveram a");
     wrapper.unmount();
@@ -112,7 +115,7 @@ describe("PaginaMinhaFrequencia — percentual (Grupo 6c)", () => {
   it("sem aula com a chamada fechada, o card mostra o traço e não 0%", async () => {
     const { wrapper } = await montar("/departamentos/7/minha-frequencia");
 
-    const card = wrapper.findAll(".card-indicador").find((c) => c.text().includes("% Presença"))!;
+    const card = wrapper.findAll(".card-indicador").find((c) => c.text().includes("Frequência"))!;
     expect(card.text()).toContain("—");
     expect(wrapper.text()).not.toContain("0.00%");
     expect(wrapper.text()).not.toContain("0%");
@@ -128,9 +131,37 @@ describe("PaginaMinhaFrequencia — percentual (Grupo 6c)", () => {
     } as any);
     const { wrapper } = await montar("/departamentos/7/minha-frequencia");
 
-    const card = wrapper.findAll(".card-indicador").find((c) => c.text().includes("% Presença"))!;
+    const card = wrapper.findAll(".card-indicador").find((c) => c.text().includes("Frequência"))!;
     expect(card.text()).toContain("66,67%");
     expect(wrapper.text()).not.toContain("66.67%");
     wrapper.unmount();
   });
 });
+
+// Revisão de usabilidade (13/12/2026), MF1 e MF2 (decisão B): na tela do aluno, "chamada
+// fechada" no lugar de "consolidada", o período numa frase e as chamadas abertas com o
+// texto do aluno.
+describe("PaginaMinhaFrequencia — textos do aluno", () => {
+  it("período numa frase, cartões e lista de chamadas abertas sem 'consolidada'", async () => {
+    vi.mocked(obterMinhaFrequencia).mockResolvedValueOnce({
+      departamentoId: 7, nomeDepartamento: "Jovens",
+      dataInicio: "2026-08-16T15:00:00Z", dataFim: "2026-11-14T15:00:00Z",
+      totalAulas: 1, presentes: 1, ausentesMarcados: 0, naoRegistrado: 0, percentualPresenca: 100,
+      aulas: [],
+      aulasPendentes: [{ id: 9, data: "2026-11-01T12:00:00Z", departamento: "Jovens", materia: "Atos", professor: "Paula" }],
+    } as any);
+    const { wrapper } = await montar("/departamentos/7/minha-frequencia");
+
+    expect(wrapper.get('[data-testid="minha-frequencia-periodo"]').text()).toMatch(
+      /^Últimos 90 dias \(\d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}\)\. Só contam as aulas com chamada fechada\.$/,
+    );
+    expect(wrapper.text()).toContain("Aulas com chamada fechada");
+    expect(wrapper.get('[data-testid="minha-frequencia-legenda"]').text()).toBe("1 presença em 1 aula com chamada fechada.");
+    expect(wrapper.get('[data-testid="lista-aulas-pendentes"]').text()).toContain("Chamadas ainda abertas (1)");
+    expect(wrapper.text()).toContain("Estas aulas ainda não contam na sua frequência.");
+    expect(wrapper.text()).toContain("Ainda não há aulas com a chamada fechada neste período.");
+    expect(wrapper.text().toLowerCase()).not.toContain("consolidad");
+    wrapper.unmount();
+  });
+});
+

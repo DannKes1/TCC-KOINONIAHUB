@@ -99,3 +99,22 @@ describe("PaginaIgreja — erro no topo do formulário (Corretiva G4)", () => {
     wrapper.unmount();
   });
 });
+
+// Revisão de usabilidade (13/12/2026), FD1, FD2 e R2-LG1: barra de ações embaixo, aviso do
+// termo mais curto e uma grade só para o formulário.
+describe("PaginaIgreja — revisão de usabilidade", () => {
+  it("barra com Descartar e Salvar, aviso curto e UF", async () => {
+    const wrapper = await montar();
+
+    const barra = wrapper.get('[data-testid="barra-acoes"]');
+    expect(barra.find('[data-testid="igreja-salvar"]').exists()).toBe(true);
+    expect(barra.text()).toContain("Descartar");
+    expect(wrapper.get('[data-testid="igreja-aviso-termo"]').text()).toBe(
+      "O e-mail e o telefone abaixo aparecem no Termo de Uso e Sigilo como contato para assuntos de dados pessoais. Mudar estes dados não afeta os aceites já registrados.",
+    );
+    expect(wrapper.text()).not.toContain("hash");
+    expect(wrapper.get('label[for="igreja-estado"]').text()).toBe("UF");
+    expect(wrapper.findAll(".igreja-grade")).toHaveLength(1);
+    wrapper.unmount();
+  });
+});

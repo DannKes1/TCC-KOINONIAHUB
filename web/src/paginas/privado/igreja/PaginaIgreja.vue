@@ -7,6 +7,7 @@ import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import FieldError from "../../../components/ui/FieldError.vue";
+import BarraAcoesFixa from "../../../components/ui/BarraAcoesFixa.vue";
 
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 import { usarFormularioDialogo } from "../../../aplicacao/composables/usarFormularioDialogo";
@@ -151,35 +152,20 @@ onMounted(carregar);
 </script>
 
 <template>
-  <div class="page-container">
+  <!-- Revisão de usabilidade (13/12/2026): formulário com até 920 px numa grade só (R2-LG1),
+       Descartar e Salvar na barra fixa de baixo (FD1) e o aviso do termo mais curto (FD2). -->
+  <div class="page-container pagina-formulario pagina-igreja">
     <PageHeader
       titulo="Igreja"
       subtitulo="Dados cadastrais da igreja e canal de contato do Termo de Uso e Sigilo"
-    >
-      <template #acoes>
-        <Button
-          label="Descartar"
-          icon="pi pi-undo"
-          severity="secondary"
-          :disabled="salvando || carregando || !dadosOriginais"
-          @click="descartarAlteracoes"
-        />
-        <Button
-          label="Salvar"
-          icon="pi pi-check"
-          data-testid="igreja-salvar"
-          :loading="salvando"
-          :disabled="carregando || !dadosOriginais"
-          @click="salvar"
-        />
-      </template>
-    </PageHeader>
+    />
 
     <InlineMessage :texto="erro" tipo="erro" />
 
     <InlineMessage
-      texto="O e-mail e o telefone abaixo são exibidos no Termo de Uso e Sigilo como canal para assuntos relacionados a dados pessoais. Os aceites já registrados não mudam: o hash do termo cobre apenas o texto fixo da versão."
+      texto="O e-mail e o telefone abaixo aparecem no Termo de Uso e Sigilo como contato para assuntos de dados pessoais. Mudar estes dados não afeta os aceites já registrados."
       tipo="info"
+      data-testid="igreja-aviso-termo"
     />
 
     <LoadingOverlay :loading="carregando" texto="Carregando dados da igreja...">
@@ -189,17 +175,10 @@ onMounted(carregar);
         data-testid="igreja-formulario-erro"
       />
 
-      <h3 style="margin: 16px 0 6px">Dados da igreja</h3>
-      <div
-        style="
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-          gap: 14px;
-        "
-      >
-        <div
-          style="display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1"
-        >
+      <div class="igreja-grade">
+        <h3 class="igreja-secao">Dados da igreja</h3>
+
+        <div class="igreja-campo igreja-campo-inteiro">
           <label for="igreja-nome">Nome *</label>
           <InputText
             id="igreja-nome"
@@ -214,7 +193,7 @@ onMounted(carregar);
           />
         </div>
 
-        <div style="display: flex; flex-direction: column; gap: 6px">
+        <div class="igreja-campo igreja-campo-cidade">
           <label for="igreja-cidade">Cidade</label>
           <InputText
             id="igreja-cidade"
@@ -225,28 +204,21 @@ onMounted(carregar);
           <FieldError :texto="erroDoCampo('Cidade', 'cidade')" />
         </div>
 
-        <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="igreja-estado">Estado (UF)</label>
+        <div class="igreja-campo igreja-campo-uf">
+          <label for="igreja-estado">UF</label>
           <InputText
             id="igreja-estado"
             v-model="form.estado"
             data-testid="igreja-estado"
             maxlength="2"
-            placeholder="RO"
+            placeholder="UF"
           />
           <FieldError :texto="erroDoCampo('Estado', 'estado')" />
         </div>
-      </div>
 
-      <h3 style="margin: 16px 0 6px">Contato</h3>
-      <div
-        style="
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-          gap: 14px;
-        "
-      >
-        <div style="display: flex; flex-direction: column; gap: 6px">
+        <h3 class="igreja-secao">Contato</h3>
+
+        <div class="igreja-campo igreja-campo-metade">
           <label for="igreja-email">E-mail</label>
           <InputText
             id="igreja-email"
@@ -259,7 +231,7 @@ onMounted(carregar);
           <FieldError :texto="erroDoCampo('Email', 'email')" />
         </div>
 
-        <div style="display: flex; flex-direction: column; gap: 6px">
+        <div class="igreja-campo igreja-campo-metade">
           <label for="igreja-telefone">Telefone</label>
           <InputText
             id="igreja-telefone"
@@ -283,5 +255,77 @@ onMounted(carregar);
         {{ new Date(dadosOriginais.atualizadoEm).toLocaleString("pt-BR") }}
       </p>
     </LoadingOverlay>
+
+    <BarraAcoesFixa rotulo="Ações de Igreja" larguraConteudo="920px">
+      <Button
+        label="Descartar"
+        icon="pi pi-undo"
+        severity="secondary"
+        outlined
+        :disabled="salvando || carregando || !dadosOriginais"
+        @click="descartarAlteracoes"
+      />
+      <Button
+        label="Salvar"
+        icon="pi pi-check"
+        class="acao-principal"
+        data-testid="igreja-salvar"
+        :loading="salvando"
+        :disabled="carregando || !dadosOriginais"
+        @click="salvar"
+      />
+    </BarraAcoesFixa>
   </div>
 </template>
+
+<style scoped>
+.pagina-igreja {
+  flex: 1 0 auto;
+}
+
+.pagina-igreja > :not(.barra-acoes-fixa) {
+  max-width: 920px;
+}
+
+/* R2-LG1: uma grade de seis colunas para o formulário inteiro: Nome na linha toda, Cidade
+   (2/3) e UF (1/3), E-mail e Telefone (metade cada). Antes eram três grades diferentes. */
+.igreja-grade {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.igreja-secao {
+  grid-column: 1 / -1;
+  margin: 10px 0 -6px;
+}
+
+.igreja-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.igreja-campo-inteiro {
+  grid-column: span 6;
+}
+
+.igreja-campo-cidade {
+  grid-column: span 4;
+}
+
+.igreja-campo-uf {
+  grid-column: span 2;
+}
+
+.igreja-campo-metade {
+  grid-column: span 3;
+}
+
+@media (max-width: 575.98px) {
+  .igreja-campo-metade {
+    grid-column: span 6;
+  }
+}
+</style>

@@ -216,3 +216,24 @@ describe("PaginaMeusDados — validação prévia e envio (RNF 4.3)", () => {
     wrapper.unmount();
   });
 });
+
+// Revisão de usabilidade (13/12/2026), FD1 e FD3: Descartar e Salvar na barra fixa de baixo,
+// o termo num botão, sem a Situação (sempre Ativa para quem entra) e textos mais curtos.
+describe("PaginaMeusDados — revisão de usabilidade", () => {
+  it("barra de ações com Descartar e Salvar, botão do termo, UF e o texto do perfil", async () => {
+    const wrapper = await montar();
+
+    const barra = wrapper.get('[data-testid="barra-acoes"]');
+    expect(barra.text()).toContain("Descartar");
+    expect(barra.text()).toContain("Salvar");
+    expect(wrapper.find(".page-header-acoes button").exists()).toBe(false);
+    expect(wrapper.get('[data-testid="meus-dados-ver-termo"]').text()).toBe("Ver o Termo de Uso");
+    // A consulta do Termo fica dentro do sistema (16/12/2026).
+    expect(wrapper.get('[data-testid="meus-dados-ver-termo"]').attributes("href")).toBe("/meus-dados/termo");
+    expect(wrapper.text()).not.toContain("Situação");
+    expect(wrapper.get('label[for="meus-dados-uf"]').text()).toBe("UF");
+    expect(wrapper.get("#meus-dados-uf").attributes("placeholder")).toBe("UF");
+    expect(wrapper.text()).toContain("Para mudar nome ou situação, fale com a secretaria da igreja.");
+    wrapper.unmount();
+  });
+});

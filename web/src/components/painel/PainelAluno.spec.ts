@@ -263,6 +263,8 @@ describe("PainelAluno — última aula, turmas e aulas perdidas (Grupo 6c)", () 
 
     const criancas = cartao(wrapper, "Crianças");
     expect(criancas.get('[data-testid="painel-aluno-percentual"]').text()).toBe("—");
+    // R2-LG6: o traço vem com o rótulo "Frequência:".
+    expect(criancas.get('[data-testid="painel-aluno-percentual-rotulo"]').text()).toBe("Frequência:");
     expect(criancas.get('[data-testid="painel-aluno-frequencia"]').text()).toBe(
       "Ainda não há aulas suas com a chamada fechada nos últimos 90 dias.",
     );

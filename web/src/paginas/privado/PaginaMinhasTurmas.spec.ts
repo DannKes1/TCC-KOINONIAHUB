@@ -15,6 +15,11 @@ vi.mock("../../aplicacao/composables/usarTelaCompacta", () => ({
   usarTelaCompacta: () => compacta,
 }));
 
+const sessao = vi.hoisted(() => ({ isAdministrativo: false }));
+vi.mock("../../aplicacao/armazenamentos/autenticacaoStore", () => ({
+  usarAutenticacaoStore: () => sessao,
+}));
+
 vi.mock("../../aplicacao/servicos/meusDadosServico", () => ({
   listarMinhasTurmas: vi.fn(),
 }));
@@ -108,28 +113,28 @@ describe("PaginaMinhasTurmas — filtro de situação (ajuste C3)", () => {
 
   it("a lista vazia tem mensagem de acordo com o filtro escolhido", async () => {
     const soInativa = await montar([INATIVA]);
-    expect(soInativa.text()).toContain("Você não possui vínculo com turmas ativas.");
+    expect(soInativa.text()).toContain("Nenhuma turma ativa.");
     soInativa.unmount();
 
     const soAtiva = await montar([ATIVA]);
     await filtrar(soAtiva, "Inativas");
-    expect(soAtiva.text()).toContain("Você não possui vínculo com turmas inativas.");
+    expect(soAtiva.text()).toContain("Nenhuma turma inativa.");
     soAtiva.unmount();
 
     // Na tabela do desktop, a mesma mensagem por filtro.
     compacta.value = false;
     const soInativaNaTabela = await montar([INATIVA]);
-    expect(soInativaNaTabela.get("tbody").text()).toContain("Você não possui vínculo com turmas ativas.");
+    expect(soInativaNaTabela.get("tbody").text()).toContain("Nenhuma turma ativa.");
     soInativaNaTabela.unmount();
 
     const soAtivaNaTabela = await montar([ATIVA]);
     await filtrar(soAtivaNaTabela, "Inativas");
-    expect(soAtivaNaTabela.get("tbody").text()).toContain("Você não possui vínculo com turmas inativas.");
+    expect(soAtivaNaTabela.get("tbody").text()).toContain("Nenhuma turma inativa.");
     soAtivaNaTabela.unmount();
 
     const semVinculo = await montar([]);
     await filtrar(semVinculo, "Todas");
-    expect(semVinculo.get("tbody").text()).toContain("Você ainda não possui vínculo com turmas.");
+    expect(semVinculo.get("tbody").text()).toContain("Você ainda não participa de nenhuma turma.");
     semVinculo.unmount();
   });
 
@@ -140,7 +145,7 @@ describe("PaginaMinhasTurmas — filtro de situação (ajuste C3)", () => {
 
     expect(wrapper.get("h2.page-header-titulo").text()).toBe("Minhas Turmas");
     expect(wrapper.get(".page-header-subtitulo").text()).toBe(
-      "Turmas em que você possui matrícula ou atribuição ativa",
+      "Turmas em que você estuda ou ensina",
     );
     const recarregar = wrapper.get('.page-header-acoes [data-testid="minhas-turmas-recarregar"]');
     expect(recarregar.text()).toContain("Recarregar");
@@ -231,3 +236,44 @@ describe("PaginaMinhasTurmas — situação na URL (quarto grupo)", () => {
     wrapper.unmount();
   });
 });
+
+// Revisão de usabilidade (13/12/2026), MT1 e desenho 6.5: sem as colunas Tipo e Status,
+// "Professor(a)" no lugar de "Responsável", "Minha frequência" e a dica de Turmas EBD para a
+// gestão.
+describe("PaginaMinhasTurmas — revisão de usabilidade", () => {
+  afterEach(() => {
+    compacta.value = true;
+    sessao.isAdministrativo = false;
+  });
+
+  it("computador: colunas Turma, Professor(a) e Ações, sem Tipo nem Status", async () => {
+    compacta.value = false;
+    const aluno = await montar([{ ...ATIVA, responsavel: "Paula" }]);
+    expect(aluno.findAll("thead th").map((th) => th.text().trim())).toEqual(["Turma", "Professor(a)", "Ações"]);
+    expect(aluno.get("tbody").text()).toContain("Paula");
+    expect(aluno.get('[data-testid="minhas-turmas-frequencia"]').text()).toContain("Minha frequência");
+    aluno.unmount();
+  });
+
+  it("celular: o cartão diz Professor(a), sem o tipo", async () => {
+    const wrapper = await montar([{ ...ATIVA, responsavel: "Paula" }]);
+    const cartao = wrapper.get('[data-testid="minhas-turmas-cartao"]');
+    expect(cartao.text()).toContain("Professor(a): Paula");
+    expect(cartao.text()).not.toContain("EBD");
+    expect(cartao.text()).not.toContain("Responsável");
+    wrapper.unmount();
+  });
+
+  it("sem turma: a gestão é lembrada de Turmas EBD; o aluno, não", async () => {
+    sessao.isAdministrativo = true;
+    const gestao = await montar([]);
+    expect(gestao.get('[data-testid="minhas-turmas-dica-gestao"]').text()).toBe("Para ver todas as turmas, use Turmas EBD.");
+    gestao.unmount();
+
+    sessao.isAdministrativo = false;
+    const aluno = await montar([]);
+    expect(aluno.find('[data-testid="minhas-turmas-dica-gestao"]').exists()).toBe(false);
+    aluno.unmount();
+  });
+});
+
