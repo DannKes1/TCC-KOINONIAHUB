@@ -17,7 +17,7 @@ test("E2E-01 cadastro inicial: botão desabilitado até o aceite, termo com a ig
   const termo = page.getByTestId("termo-uso-sigilo");
   await expect(termo.getByTestId("termo-texto")).toContainText("TERMO DE USO E SIGILO DO KOINONIAHUB");
   await expect(termo.getByTestId("termo-versao")).toContainText("Versão");
-  await expect(termo.getByTestId("termo-igreja-nome")).toHaveText("[igreja em cadastro]");
+  await expect(termo.getByTestId("termo-igreja-nome")).toHaveText("Preencha o nome da igreja acima");
 
   // Dados da igreja: o cabeçalho do termo acompanha o formulário (RNF 42.7).
   await page.getByTestId("cadastro-nome-igreja").fill(nomeIgreja);
@@ -39,7 +39,7 @@ test("E2E-01 cadastro inicial: botão desabilitado até o aceite, termo com a ig
   // e a tela informa que o aceite é obrigatório (RNF 42.1).
   const concluir = page.getByTestId("cadastro-concluir");
   await expect(concluir).toBeDisabled();
-  await expect(termo.getByTestId("termo-aceite-obrigatorio")).toHaveText("O aceite do termo é obrigatório para concluir.");
+  await expect(termo.getByTestId("termo-aceite-obrigatorio")).toHaveText("Marque a caixa acima para continuar.");
 
   await page.getByText("Li e aceito o Termo de Uso e Sigilo do KoinoniaHub.").click();
   await expect(concluir).toBeEnabled();

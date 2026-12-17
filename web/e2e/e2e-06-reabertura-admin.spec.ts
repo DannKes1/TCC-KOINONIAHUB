@@ -41,7 +41,8 @@ test("E2E-06 reabertura: Admin reabre aula consolidada, presenças preservadas, 
   await page.goBack();
   await expect(linhaAula.getByTestId("tag-situacao")).toHaveText("Consolidada");
 
-  // ⋮ → Reabrir aula → confirmação que promete preservar os registros.
+  // ⋮ → Reabrir aula → confirmação que promete preservar os registros. "Reabrir aula" é a
+  // única ação que fica no ⋮ mesmo sozinha (decisão do autor de 16/12/2026).
   await linhaAula.getByTestId("menu-acoes").click();
   await expect(page.getByRole("menuitem", { name: "Ver presenças registradas" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Reabrir aula" }).click();
@@ -74,8 +75,10 @@ test("E2E-06 reabertura: Admin reabre aula consolidada, presenças preservadas, 
   await confirmacao.getByRole("button", { name: "Salvar e consolidar" }).click();
   await expect(page.getByText("Aula consolidada com sucesso.")).toBeVisible();
   await expect(page.getByTestId("tag-situacao").first()).toHaveText("Consolidada");
-  await expect(caixa(alunoC!.nome)).toBeDisabled();
-  await expect(caixa(alunoC!.nome)).toBeChecked();
+  // Revisão de usabilidade (13/12/2026): na aula fechada, a etiqueta Presente no lugar
+  // da caixa desabilitada.
+  await expect(caixa(alunoC!.nome)).toHaveCount(0);
+  await expect(linhas.filter({ hasText: alunoC!.nome }).getByTestId("chamada-situacao")).toHaveText("Presente");
 
   // Na API: Consolidada, os três registrados e presentes.
   const api = await novoClienteApi(apiURL);

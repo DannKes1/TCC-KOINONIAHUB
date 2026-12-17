@@ -163,6 +163,9 @@ export async function problemasDeLargura(page: Page): Promise<string[]> {
 // em foco casa :focus-visible, não tem contorno nem sombra e o fundo difere do mesmo botão
 // sem foco. O botão de fechar é obrigatório; o último elemento só é conferido se for botão.
 export async function focoSemContornoNoDialogo(page: Page, tela: string) {
+  // O ponteiro fica onde foi o último clique: se cair sobre o X do diálogo, o fundo de
+  // hover se confunde com o de foco. Leva o ponteiro para o canto, fora do diálogo.
+  await page.mouse.move(1, 1);
   await page.keyboard.press("Shift+Tab");
   await conferirBotaoEmFoco(page, `${tela}, último elemento`, false);
   await page.keyboard.press("Tab");

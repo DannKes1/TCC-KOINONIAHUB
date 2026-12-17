@@ -55,6 +55,10 @@ test.describe("E2E-M1 celular", () => {
       expect(Math.abs(caixasVisao[0]!.y - caixasVisao[1]!.y), "dois cartões na primeira linha").toBeLessThanOrEqual(0.5);
       expect(caixasVisao[2]!.width, "terceiro cartão na linha toda").toBeGreaterThan(caixasVisao[0]!.width * 1.8);
       await expect(page.locator("aside.sidebar-desktop")).toBeHidden();
+      // Revisão de usabilidade (13/12/2026), NV3: no celular o cabeçalho mostra só o perfil,
+      // sem o e-mail cortado encostado na marca.
+      await expect(page.locator(".header-usuario-nome")).toBeHidden();
+      await expect(page.locator(".header-usuario-perfil")).toBeVisible();
       const botaoMenu = page.getByTestId("botao-menu");
       await expect(botaoMenu).toBeVisible();
       await alvoDeToque(await botaoMenu.boundingBox(), "botão do menu");
@@ -105,7 +109,8 @@ test.describe("E2E-M1 celular", () => {
       await page.waitForURL((url) => url.pathname === `/departamentos/${turma.id}/matriculas`);
       const cartoesAlunos = page.getByTestId("aluno-cartao");
       await expect(cartoesAlunos).toHaveCount(alunos.length);
-      await expect(cartoesAlunos.first()).toContainText("Matrícula ativa");
+      // Revisão de usabilidade (13/12/2026): etiqueta só na matrícula inativa.
+      await expect(cartoesAlunos.first()).not.toContainText("Matrícula ativa");
       const responsaveis = cartoesAlunos.first().getByTestId("aluno-responsaveis");
       await responsaveis.scrollIntoViewIfNeeded();
       await alvoDeToque(await responsaveis.boundingBox(), "botão Responsáveis");
@@ -118,10 +123,19 @@ test.describe("E2E-M1 celular", () => {
       await page.waitForURL((url) => url.pathname === `/departamentos/${turma.id}/materias`);
       const cartoesMaterias = page.getByTestId("materia-cartao");
       await expect(cartoesMaterias).toHaveCount(1);
-      await expect(cartoesMaterias.first()).toContainText("Ativa");
+      // Sem etiqueta na matéria ativa.
+      await expect(cartoesMaterias.first().locator(".cartao-item-chips")).toHaveCount(0);
       const editarMateria = cartoesMaterias.first().getByTestId("materia-editar");
       await alvoDeToque(await editarMateria.boundingBox(), "botão Editar matéria");
-      await expect(cartoesMaterias.first().getByTestId("menu-acoes")).toBeVisible();
+      // Decisão do autor de 15/12/2026: "Inativar matéria" é de perigo e fica no ⋮ mesmo
+      // sendo a única ação, sem botão vermelho no cartão.
+      await expect(cartoesMaterias.first().getByTestId("materia-alternar-ativo")).toHaveCount(0);
+      const menuMateria = cartoesMaterias.first().getByTestId("menu-acoes");
+      await alvoDeToque(await menuMateria.boundingBox(), "⋮ da matéria");
+      await menuMateria.click();
+      await expect(page.getByRole("menuitem", { name: "Inativar matéria" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menuitem", { name: "Inativar matéria" })).toHaveCount(0);
       await semRolagemHorizontal(page, "Turma — aba Matérias");
       await evidenciaCelular(page, testInfo, "turma-materias");
 
@@ -173,7 +187,7 @@ test.describe("E2E-M1 celular", () => {
 
       // 6.4-C (a): aula recém-criada — todos sem registro, destacados desde a carga,
       // com o aviso contando quantos são (RNFs 32.6/33.3).
-      await expect(page.getByTestId("chamada-mensagem")).toContainText(`${alunos.length} alunos sem registro`);
+      await expect(page.getByTestId("chamada-mensagem")).toContainText(`${alunos.length} alunos sem marca`);
       await expect(lista.locator(".linha-chamada-sem-registro")).toHaveCount(alunos.length);
 
       const primeiraLinha = lista.getByTestId("chamada-linha").first();
@@ -198,7 +212,7 @@ test.describe("E2E-M1 celular", () => {
       // Quem o professor tocou (presença ou observação) deixa de ser "sem registro":
       // só o terceiro aluno continua destacado.
       await expect(lista.locator(".linha-chamada-sem-registro")).toHaveCount(alunos.length - 2);
-      await expect(page.getByTestId("chamada-mensagem")).toContainText("1 aluno sem registro");
+      await expect(page.getByTestId("chamada-mensagem")).toContainText("1 aluno sem marca");
 
       // Barra fixa: visível sem rolar até o fim, com alvos de 40 px.
       const barra = page.getByTestId("barra-acoes");
@@ -274,8 +288,10 @@ test.describe("E2E-M1 celular", () => {
       await expect(page.getByText("Aula consolidada com sucesso.")).toBeVisible();
       await expect(page.getByTestId("tag-situacao").first()).toHaveText("Consolidada");
       await expect(barra).toHaveCount(0);
-      await expect(page.getByTestId("chamada-mensagem")).toContainText("somente leitura");
-      await expect(primeiraLinha.getByTestId("chamada-presente").locator("input")).toBeDisabled();
+      await expect(page.getByTestId("chamada-mensagem")).toContainText("A chamada não pode ser alterada");
+      // Revisão de usabilidade (13/12/2026): na aula fechada, etiqueta no lugar da caixa.
+      await expect(primeiraLinha.getByTestId("chamada-presente")).toHaveCount(0);
+      await expect(primeiraLinha.getByTestId("chamada-situacao")).toBeVisible();
       await evidenciaCelular(page, testInfo, "chamada-consolidada");
 
       // Presenças da Aula (cartões): três registros, a observação salva e o voltar
@@ -340,11 +356,11 @@ test.describe("E2E-M1 celular", () => {
         (url) => url.pathname === `/departamentos/${turma.id}/minha-frequencia`,
       );
       await expect(
-        page.locator(".card-indicador").filter({ hasText: "% Presença" }),
+        page.locator(".card-indicador").filter({ hasText: "Frequência" }),
         "percentual igual ao do Painel",
       ).toContainText(percentualDoPainel);
       // Ajuste D3: o subtítulo diz de que turma é a frequência.
-      await expect(page.locator(".page-header-subtitulo")).toHaveText(`Turma ${turma.nome}`);
+      await expect(page.locator(".page-header-subtitulo")).toHaveText(turma.nome);
       // Ajustes D3 e D5: subtítulo com 15 px; período com 14 px, na cor do texto comum.
       const estiloDe = (seletor: string) =>
         page.locator(seletor).evaluate((el) => {

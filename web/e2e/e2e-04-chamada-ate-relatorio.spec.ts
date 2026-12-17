@@ -60,7 +60,7 @@ test("E2E-04 chamada até relatório: consolidar com aluno sem registro nomeia q
   await escolherOpcao(page, "aula-professor", professor.nome);
   await evidenciaCelular(page, testInfo, "e2e04-aula-nova");
   await page.getByTestId("aula-salvar").click();
-  await expect(page.getByText("Aula criada com sucesso.")).toBeVisible();
+  await expect(page.getByText("Aula criada. Para a chamada, use Fazer chamada.")).toBeVisible();
   await expect(dialogo).toBeHidden();
 
   const fazerChamada = page.getByTestId("aula-chamada");
@@ -79,10 +79,10 @@ test("E2E-04 chamada até relatório: consolidar com aluno sem registro nomeia q
   const linhas = lista.getByTestId("chamada-linha");
   await expect(linhas).toHaveCount(3);
   await expect(page.getByTestId("chamada-contador")).toHaveText("Presentes: 0 de 3");
-  await expect(page.getByTestId("chamada-mensagem")).toContainText("3 alunos sem registro");
+  await expect(page.getByTestId("chamada-mensagem")).toContainText("3 alunos sem marca");
 
   // Ajuste C1: com a observação fechada, o cartão do aluno tem a mesma altura com e sem a
-  // etiqueta "Sem registro", e marcar ou desmarcar não muda a altura. No desktop a medida
+  // etiqueta "Não marcado", e marcar ou desmarcar não muda a altura. No desktop a medida
   // é a 1366 px; no celular, a 360 px do projeto.
   const janelaDoProjeto = page.viewportSize();
   if (!celular) await page.setViewportSize({ width: 1366, height: 768 });
@@ -98,12 +98,30 @@ test("E2E-04 chamada até relatório: consolidar com aluno sem registro nomeia q
   const desmarcado = await alturaDaLinhaA();
   expect(Math.abs(marcado - comEtiqueta), "altura do cartão ao marcar").toBeLessThanOrEqual(0.5);
   expect(Math.abs(desmarcado - comEtiqueta), "altura do cartão ao desmarcar").toBeLessThanOrEqual(0.5);
+
+  // Testes manuais das telas 6 e 7 (16/12/2026): no computador, a lista tem duas colunas lidas
+  // de cima para baixo (com 3 alunos, o 1º e o 3º ficam na mesma linha da grade). Ao abrir a
+  // observação do 1º, a célula vizinha acompanha a altura da linha, sem bloco branco embaixo.
+  if (!celular) {
+    const esquerda = linhas.nth(0);
+    const vizinha = linhas.nth(2);
+    await esquerda.getByTestId("chamada-abrir-observacao").click();
+    await expect(esquerda.getByTestId("chamada-observacao")).toBeVisible();
+    const caixaEsquerda = (await esquerda.boundingBox())!;
+    const caixaVizinha = (await vizinha.boundingBox())!;
+    expect(Math.abs(caixaEsquerda.y - caixaVizinha.y), "as duas células na mesma linha da grade").toBeLessThanOrEqual(0.5);
+    expect(caixaVizinha.x, "a vizinha está na outra coluna").toBeGreaterThan(caixaEsquerda.x + 100);
+    expect(caixaEsquerda.height, "a observação aberta aumenta a linha").toBeGreaterThan(comEtiqueta + 10);
+    expect(Math.abs(caixaVizinha.height - caixaEsquerda.height), "a vizinha acompanha a altura da linha").toBeLessThanOrEqual(0.5);
+    await esquerda.getByTestId("chamada-remover-observacao").click();
+    await expect(esquerda.getByTestId("chamada-observacao")).toHaveCount(0);
+  }
   if (!celular && janelaDoProjeto) await page.setViewportSize(janelaDoProjeto);
 
   // Chamada incompleta: só o aluno A presente.
   await linhas.filter({ hasText: alunoA!.nome }).getByTestId("chamada-nome").click();
   await expect(page.getByTestId("chamada-contador")).toHaveText("Presentes: 1 de 3");
-  await expect(page.getByTestId("chamada-mensagem")).toContainText("2 alunos sem registro");
+  await expect(page.getByTestId("chamada-mensagem")).toContainText("2 alunos sem marca");
   if (celular) await semRolagemHorizontal(page, "E2E-04 — Chamada incompleta");
 
   // CSU11 passos 2–4: a confirmação nomeia B e C (serão gravados como ausentes) e
@@ -142,7 +160,7 @@ test("E2E-04 chamada até relatório: consolidar com aluno sem registro nomeia q
   await expect(page.getByText("Aula consolidada com sucesso.")).toBeVisible();
   await expect(page.getByTestId("tag-situacao").first()).toHaveText("Consolidada");
   await expect(page.getByTestId("barra-acoes")).toHaveCount(0);
-  await expect(page.getByTestId("chamada-mensagem")).toContainText("somente leitura");
+  await expect(page.getByTestId("chamada-mensagem")).toContainText("A chamada não pode ser alterada");
   if (celular) {
     await semRolagemHorizontal(page, "E2E-04 — Chamada consolidada");
     await evidenciaCelular(page, testInfo, "e2e04-chamada-consolidada");

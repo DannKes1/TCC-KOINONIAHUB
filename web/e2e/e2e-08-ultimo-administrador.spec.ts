@@ -15,7 +15,10 @@ import { ARQUIVO_ESTADO_ADMIN, lerSemente } from "./apoio/semente";
 // 14.3 aparece na troca de perfil. Este fluxo roda por último no projeto chromium; se
 // um bloqueio falhar, o Admin semeado fica alterado e os fluxos seguintes caem juntos.
 
-const MENSAGEM_PROPRIA_CONTA = "Você não pode desativar o seu próprio usuário.";
+// A tela barra antes de chamar a API, com o texto da revisão de usabilidade (13/12/2026);
+// a API continua com o texto dela.
+const MENSAGEM_PROPRIA_CONTA = "Você não pode inativar a sua própria conta.";
+const MENSAGEM_PROPRIA_CONTA_API = "Você não pode desativar o seu próprio usuário.";
 const MENSAGEM_ULTIMO_ADMIN = "Não é possível inativar ou alterar o perfil do único administrador ativo da igreja.";
 
 test.use({ storageState: ARQUIVO_ESTADO_ADMIN });
@@ -32,7 +35,8 @@ test("E2E-08 último administrador: inativar a própria conta e trocar o própri
   await page.goto("/usuarios");
   const linhaAdmin = page.locator("tr", { hasText: admin.email });
   await expect(linhaAdmin).toContainText("Admin");
-  await expect(linhaAdmin).toContainText("Ativo");
+  // Revisão de usabilidade (13/12/2026): a conta ativa não tem etiqueta na coluna Acesso.
+  await expect(linhaAdmin).not.toContainText("Inativo");
 
   await linhaAdmin.getByTestId("usuario-editar").click();
   const dialogo = page.getByRole("dialog", { name: "Editar usuário" });
@@ -43,7 +47,7 @@ test("E2E-08 último administrador: inativar a própria conta e trocar o própri
 
   // 1) Inativar a própria conta: aviso no diálogo e bloqueio ao salvar.
   await escolher(page, status, "Inativo");
-  await expect(dialogo).toContainText("O próprio usuário logado não pode ser desativado.");
+  await expect(dialogo).toContainText(MENSAGEM_PROPRIA_CONTA);
   await salvar.click();
   await expect(page.getByText(MENSAGEM_PROPRIA_CONTA)).toBeVisible();
   await expect(dialogo).toBeVisible();
@@ -58,7 +62,8 @@ test("E2E-08 último administrador: inativar a própria conta e trocar o própri
   await dialogo.getByRole("button", { name: "Cancelar" }).click();
   await expect(dialogo).toBeHidden();
   await expect(linhaAdmin).toContainText("Admin");
-  await expect(linhaAdmin).toContainText("Ativo");
+  // Revisão de usabilidade (13/12/2026): a conta ativa não tem etiqueta na coluna Acesso.
+  await expect(linhaAdmin).not.toContainText("Inativo");
 
   // Na API: as duas tentativas diretas também recusam, e a conta segue Admin e Ativa.
   const api = await novoClienteApi(apiURL);
@@ -70,7 +75,7 @@ test("E2E-08 último administrador: inativar a própria conta e trocar o própri
 
     const inativar = await api.patch(`/api/usuarios/${conta.id}`, { data: { Ativo: false } });
     expect(inativar.status()).toBe(400);
-    expect((await inativar.json()).mensagem).toBe(MENSAGEM_PROPRIA_CONTA);
+    expect((await inativar.json()).mensagem).toBe(MENSAGEM_PROPRIA_CONTA_API);
 
     const trocarPerfil = await api.patch(`/api/usuarios/${conta.id}`, { data: { Perfil: "Professor" } });
     expect(trocarPerfil.status()).toBe(400);

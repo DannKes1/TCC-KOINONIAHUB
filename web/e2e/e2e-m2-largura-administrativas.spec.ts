@@ -33,7 +33,7 @@ test.describe("E2E-M2 celular — largura do documento nas telas administrativas
 
     // Importação: diálogo aberto a partir de Pessoas.
     await page.goto("/pessoas");
-    await page.getByRole("button", { name: "Importar CSV" }).click();
+    await page.getByTestId("pessoa-importar").click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await larguraDoDocumento(page, "Importação (diálogo)");
   });

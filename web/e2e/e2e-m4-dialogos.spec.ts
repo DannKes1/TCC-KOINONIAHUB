@@ -46,27 +46,56 @@ test.describe("E2E-M4 celular — diálogos dentro da tela", () => {
 
       await page.goto("/pessoas");
       await carregado(page);
-      const linhaAdmin = page.locator("tr", { hasText: admin.nome });
+      // Revisão de usabilidade (13/12/2026): no celular, Pessoas em cartões; Parentescos e
+      // Histórico no ⋮ da pessoa; Importar CSV no ⋮ do cabeçalho.
+      await page.locator("#pessoas-filtro-busca").fill(admin.nome);
+      const linhaAdmin = compacta
+        ? page.getByTestId("pessoa-cartao").filter({ hasText: admin.nome })
+        : page.locator("tr", { hasText: admin.nome });
       await abrirEConferir(page, page.getByTestId("pessoa-nova"), "Nova pessoa");
       await abrirEConferir(page, linhaAdmin.getByTestId("pessoa-editar"), "Editar pessoa");
-      await abrirEConferir(page, linhaAdmin.getByTestId("pessoa-parentescos"), "Parentescos");
-      await abrirEConferir(page, linhaAdmin.getByTestId("pessoa-historico"), "Histórico de presenças");
+      await linhaAdmin.getByTestId("menu-acoes").click();
+      await abrirEConferir(page, page.getByRole("menuitem", { name: "Parentescos" }), "Parentescos");
+      await linhaAdmin.getByTestId("menu-acoes").click();
+      await abrirEConferir(page, page.getByRole("menuitem", { name: "Histórico de presenças" }), "Histórico de presenças");
       await abrirEConferir(page, page.getByTestId("pessoa-importar"), "Importar CSV");
 
       await page.goto("/usuarios");
       await carregado(page);
       await abrirEConferir(page, page.getByTestId("usuario-novo"), "Novo usuário");
       await abrirEConferir(page, page.getByTestId("usuario-editar").first(), "Editar usuário");
-      await abrirEConferir(
-        page,
-        page.locator("tr", { hasText: emailConvite }).getByTestId("usuario-convite"),
-        "Convite de primeiro acesso",
-      );
+      // Revisão de usabilidade (13/12/2026): o link sai do ⋮ da conta e pede confirmação
+      // (decisão I); a confirmação também é conferida dentro da tela.
+      await page.locator("#usuario-filtro-busca").fill(emailConvite);
+      const contaConvite = compacta
+        ? page.getByTestId("usuario-cartao").filter({ hasText: emailConvite })
+        : page.locator("tr", { hasText: emailConvite });
+      // Ajuste de 14/12/2026: com uma ação só, o ⋮ vira botão direto na linha.
+      await contaConvite.getByTestId("usuario-convite").click();
+      await dialogoCabeNaTela(page, "Confirmação do novo link");
+      await page.getByRole("button", { name: "Gerar novo link" }).click();
+      // O diálogo do link abre enquanto a confirmação sai: espera a confirmação sumir e o
+      // foco chegar ao botão de fechar do diálogo novo antes de conferir.
+      await expect(page.locator(".p-confirmdialog")).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: /^Link de acesso de/ })).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.classList.contains("p-dialog-close-button") ?? false))
+        .toBe(true);
+      await dialogoCabeNaTela(page, "Link de acesso");
+      await focoSemContornoNoDialogo(page, "Link de acesso");
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".p-dialog")).toHaveCount(0);
 
       await page.goto("/departamentos");
       await carregado(page);
       await abrirEConferir(page, page.getByTestId("turma-nova"), "Nova turma");
-      await abrirEConferir(page, page.getByTestId("turma-editar").first(), "Editar turma");
+      // Revisão de usabilidade (TE1) e decisão do autor de 14/12/2026: o Editar da turma fica
+      // no ⋮, no cartão do celular e na linha da tabela no computador.
+      const linhaTurma = compacta
+        ? page.getByTestId("turma-cartao").first()
+        : page.locator(".p-datatable-tbody > tr").first();
+      await linhaTurma.getByTestId("menu-acoes").click();
+      await abrirEConferir(page, page.getByRole("menuitem", { name: "Editar" }), "Editar turma");
 
       await page.goto(`/departamentos/${turma.id}/materias`);
       await carregado(page);
@@ -85,16 +114,13 @@ test.describe("E2E-M4 celular — diálogos dentro da tela", () => {
       await carregado(page);
       await abrirEConferir(page, page.getByTestId("matricula-nova"), "Matricular aluno");
       await abrirEConferir(page, page.getByTestId("aluno-responsaveis").first(), "Responsáveis");
-      if (compacta) {
-        await page.getByTestId("menu-acoes").first().click();
-        await abrirEConferir(
-          page,
-          page.getByRole("menuitem", { name: "Histórico de presenças" }),
-          "Histórico da matrícula",
-        );
-      } else {
-        await abrirEConferir(page, page.getByTestId("aluno-historico").first(), "Histórico da matrícula");
-      }
+      // Revisão de usabilidade (13/12/2026): também no computador o histórico fica no ⋮.
+      await page.getByTestId("menu-acoes").first().click();
+      await abrirEConferir(
+        page,
+        page.getByRole("menuitem", { name: "Histórico de presenças" }),
+        "Histórico da matrícula",
+      );
 
       for (const rota of ["/igreja", "/meus-dados"]) {
         await page.goto(rota);

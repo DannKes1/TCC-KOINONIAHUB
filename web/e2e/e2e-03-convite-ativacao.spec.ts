@@ -52,7 +52,17 @@ test("E2E-03 convite: tela pública mostra o termo da igreja, exige o aceite par
   try {
     const outraAba = await outroContexto.newPage();
     await outraAba.goto(`/primeiro-acesso?token=${encodeURIComponent(token!)}`);
-    await expect(outraAba.locator(".login-erro")).toContainText(/inválido|utilizado|expirado/i);
+    // Revisão de usabilidade (13/12/2026): a frase para o membro no lugar da mensagem técnica.
+    await expect(outraAba.locator(".login-erro")).toContainText("Este link não vale mais.");
+
+    // Testes manuais das telas 8 a 11 (16/12/2026): no celular, como no login, a marca fica
+    // compacta e o cartão logo abaixo dela (antes a faixa verde crescia e o cartão ficava
+    // solto no meio da tela).
+    await outraAba.setViewportSize({ width: 360, height: 640 });
+    const marca = (await outraAba.locator(".login-marca").boundingBox())!;
+    const cartao = (await outraAba.locator(".login-formulario-card").boundingBox())!;
+    expect(marca.height, "marca compacta no celular").toBeLessThanOrEqual(180);
+    expect(cartao.y - (marca.y + marca.height), "cartão logo abaixo da marca").toBeLessThanOrEqual(24);
   } finally {
     await outroContexto.close();
   }

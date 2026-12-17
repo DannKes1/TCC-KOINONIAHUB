@@ -8,7 +8,8 @@ import { ARQUIVO_ESTADO_PROFESSOR, lerSemente } from "./apoio/semente";
 // E2E-05 — Restrições do Professor (registro do projeto, 7.3; CSU16, CSU15, CSU18; RNFs 21.4, 35.4,
 // 36.4, 37.4). Desktop. O menu é só conveniência: as negativas também são conferidas
 // direto na API (403), como a banca pode pedir. Desde o ajuste B1, o menu do Professor
-// não tem Turmas EBD: ele abre as turmas por Minhas Turmas ou pelo Painel (CSU17, FA1).
+// não tem Turmas EBD: ele abre as turmas por Minhas Turmas ou pelo Painel (CSU17, FA1). Desde
+// 15/12/2026, o endereço de Turmas EBD também o leva a Minhas Turmas.
 
 const linksDoMenu = (page: Page) => page.locator("aside.sidebar-desktop a.sidebar-link");
 
@@ -20,7 +21,7 @@ test.describe("E2E-05 professor", () => {
 
     await page.goto("/");
     await expect(page.locator("h2.page-header-titulo")).toHaveText("Meu Painel");
-    await expect(linksDoMenu(page)).toHaveText(["Painel", "Minhas Turmas", "Meus Dados", "Relatórios EBD"]);
+    await expect(linksDoMenu(page)).toHaveText(["Painel", "Minhas Turmas", "Relatórios EBD", "Meus Dados"]);
 
     // A rota administrativa digitada à mão não abre.
     await page.goto("/pessoas");
@@ -28,32 +29,30 @@ test.describe("E2E-05 professor", () => {
     await page.goto("/usuarios");
     await page.waitForURL((url) => url.pathname === "/");
 
-    // Ajuste D1: aberta por Turmas EBD (endereço digitado; o menu não tem o item), a
-    // turma volta para Turmas EBD, mesmo para o Professor, cuja regra sem origem é Minhas
-    // Turmas. A origem sobrevive à troca de aba e à ida e volta da página da aula; com a
-    // página recarregada, vale a regra por perfil.
-    await page.goto("/departamentos");
-    await page
-      .locator("tr", { hasText: turmaReabertura.nome })
-      .getByRole("button")
-      .last()
-      .click();
-    await page.getByRole("menuitem", { name: "Abrir turma" }).click();
+    // CSU17 (decisão do autor de 15/12/2026): Turmas EBD é da gestão. Pelo endereço, o
+    // Professor vai para Minhas Turmas, sem aviso (o aviso de sem permissão é do perfil
+    // Usuário). Ajuste D1: aberta por Minhas Turmas, a turma volta para Minhas Turmas, e a
+    // origem sobrevive à troca de aba e à ida e volta da página da aula.
+    await page.goto("/departamentos?situacao=todas");
+    await page.waitForURL((url) => url.pathname === "/minhas-turmas");
+    await expect(page.locator("h2.page-header-titulo")).toHaveText("Minhas Turmas");
+    await expect(page.locator(".p-toast-message")).toHaveCount(0);
+    await page.locator("tr", { hasText: turmaReabertura.nome }).getByTestId("minhas-turmas-abrir").click();
     await page.waitForURL((url) => url.pathname === `/departamentos/${turmaReabertura.id}/aulas`);
     const voltarDaTurma = page.locator(".page-header-voltar");
-    await expect(voltarDaTurma).toHaveText(/Turmas EBD/);
+    await expect(voltarDaTurma).toHaveText(/Minhas Turmas/);
     await page.getByTestId("turma-aba-matriculas").click();
     await page.waitForURL((url) => url.pathname === `/departamentos/${turmaReabertura.id}/matriculas`);
-    await expect(voltarDaTurma).toHaveText(/Turmas EBD/);
+    await expect(voltarDaTurma).toHaveText(/Minhas Turmas/);
     await page.getByTestId("turma-aba-aulas").click();
     await page.locator("tr", { hasText: turmaReabertura.tema }).getByTestId("aula-chamada").click();
     await page.waitForURL((url) => url.pathname.startsWith(`/aulas/${turmaReabertura.aulaId}/`));
     await expect(voltarDaTurma).toContainText(turmaReabertura.nome);
     await voltarDaTurma.click();
     await page.waitForURL((url) => url.pathname === `/departamentos/${turmaReabertura.id}/aulas`);
-    await expect(voltarDaTurma).toHaveText(/Turmas EBD/);
-    await page.reload();
     await expect(voltarDaTurma).toHaveText(/Minhas Turmas/);
+    await voltarDaTurma.click();
+    await page.waitForURL((url) => url.pathname === "/minhas-turmas");
 
     // RNF 21.x: o professor consulta só alunos das turmas em que tem atribuição ativa.
     const api = await novoClienteApi(apiURL);
@@ -80,10 +79,8 @@ test.describe("E2E-05 professor", () => {
 
     await page.goto("/relatorios/ebd");
     await expect(page.locator("h2.page-header-titulo")).toContainText("Relatórios");
-    // Ajuste D4: sem a aba Resumo do dia, o subtítulo do Professor não a cita.
-    await expect(page.locator(".page-header-subtitulo")).toHaveText(
-      "Frequência da turma, acompanhamento e ranking de faltas",
-    );
+    // Revisão de usabilidade (13/12/2026): sem o subtítulo que repetia os nomes das abas.
+    await expect(page.locator(".page-header-subtitulo")).toHaveCount(0);
     await expect(page.getByTestId("relatorio-total-aulas")).toBeVisible();
 
     // Turma com aula consolidada (A e B presentes, C ausente): as três abas têm tabela.
@@ -98,11 +95,11 @@ test.describe("E2E-05 professor", () => {
     await expect(page.getByTestId("botao-imprimir")).toHaveCount(0);
 
     await page.getByRole("tab", { name: "Acompanhamento" }).click();
-    await expect(page.getByText("Alunos em atenção")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Alunos a acompanhar" })).toBeVisible();
     await expect(page.getByTestId("botoes-exportacao")).toHaveCount(0);
 
     await page.getByRole("tab", { name: "Ranking de faltas" }).click();
-    await expect(page.getByText("Detalhamento")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /com mais faltas no período/ })).toBeVisible();
     await expect(page.getByTestId("botoes-exportacao")).toHaveCount(0);
 
     // Resumo do dia é só da gestão.

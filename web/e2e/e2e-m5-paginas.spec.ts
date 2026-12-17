@@ -123,10 +123,27 @@ test.describe("E2E-M5 celular — páginas dentro da tela", () => {
       expect(diferencaCentros, "⋮ na mesma linha do botão a 360 px").toBeLessThanOrEqual(1);
       await conferirPagina(page, "Aulas com aula consolidada");
 
+      // Revisão de usabilidade (13/12/2026): as quatro abas da turma da gestão cabem
+      // inteiras a 360 px, sem o ícone, e a aba em uso fica à vista.
+      await page.goto(`/departamentos/${turma.id}/atribuicoes`);
+      for (const aba of ["aulas", "matriculas", "materias", "atribuicoes"]) {
+        const caixa = (await page.getByTestId(`turma-aba-${aba}`).boundingBox())!;
+        expect(caixa.x, `aba ${aba} da turma dentro da janela`).toBeGreaterThanOrEqual(0);
+        expect(caixa.x + caixa.width, `aba ${aba} da turma inteira a 360 px`).toBeLessThanOrEqual(360);
+      }
+
       await page.goto(`/relatorios/ebd?departamentoId=${turma.id}`);
-      for (const aba of ["Frequência da turma", "Acompanhamento", "Ranking de faltas", "Resumo do dia"]) {
+      const abas = ["Frequência da turma", "Acompanhamento", "Ranking de faltas", "Resumo do dia"];
+      for (const aba of abas) {
         await page.getByRole("tab", { name: aba }).click();
         await conferirPagina(page, `Relatórios, ${aba}`);
+        // Revisão de usabilidade (13/12/2026): abas em grade de duas colunas, todas
+        // inteiras dentro da janela, com a aba ativa visível.
+        for (const nome of abas) {
+          const caixa = (await page.getByRole("tab", { name: nome }).boundingBox())!;
+          expect(caixa.x, `aba ${nome} dentro da janela`).toBeGreaterThanOrEqual(0);
+          expect(caixa.x + caixa.width, `aba ${nome} inteira a 360 px`).toBeLessThanOrEqual(360);
+        }
       }
     });
   });

@@ -7,9 +7,9 @@ import { ARQUIVO_ESTADO_ADMIN, SENHA_PADRAO, emailE2E, lerSemente } from "./apoi
 
 // E2E-09 — Guardas da inativação da pessoa pela tela (Corretiva G5; RF9, RNF 9.3 proposta;
 // CSU16 FA2). Desktop. O Admin da semente é o único Admin ativo da igreja:
-//   1. um Superintendente edita a pessoa do Admin, escolhe Inativo e clica Atualizar: a
+//   1. um Superintendente edita a pessoa do Admin, escolhe Inativa e clica Salvar: a
 //      mensagem do único administrador aparece no topo do diálogo, sem erro no campo CEP;
-//   2. o Admin edita o próprio cadastro e escolhe Inativo: a mensagem do próprio cadastro
+//   2. o Admin edita o próprio cadastro e escolhe Inativa: a mensagem do próprio cadastro
 //      aparece no topo do diálogo.
 // Nos dois casos a pessoa e a conta do Admin continuam ativas. A pessoa do Admin recebe um
 // CEP antes, para o campo com máscara participar do envio (o CEP gravado antes da máscara
@@ -30,10 +30,18 @@ async function tentarInativarPessoa(page: Page, nome: string) {
 
   const situacao = dialogo.getByRole("combobox", { name: "Situação" });
   await situacao.click();
-  await page.getByRole("option", { name: "Inativo", exact: true }).click();
-  await expect(situacao).toContainText("Inativo");
+  await page.getByRole("option", { name: "Inativa", exact: true }).click();
+  await expect(situacao).toContainText("Inativa");
 
   await dialogo.getByTestId("pessoa-dialogo-salvar").click();
+
+  // Decisão do autor de 15/12/2026: inativar pelo Editar pede confirmação, com a consequência
+  // (a pessoa do Admin tem conta, então a mensagem cita a conta). A guarda da API vem depois.
+  const confirmacao = page.locator(".p-confirmdialog");
+  await expect(confirmacao).toContainText("Inativar pessoa");
+  await expect(confirmacao).toContainText("A conta de acesso dela também será inativada.");
+  await confirmacao.getByRole("button", { name: "Inativar" }).click();
+  await expect(confirmacao).toBeHidden();
   return dialogo;
 }
 

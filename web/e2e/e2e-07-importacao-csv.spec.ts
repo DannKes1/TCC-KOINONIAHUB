@@ -31,7 +31,7 @@ test("E2E-07 importação CSV: criadas, e-mail repetido ignorado e nome repetido
   await expect(dialogo.getByTestId("importacao-erros")).toHaveText("Erros: 0");
   await expect(dialogo.getByTestId("importacao-para-conferencia")).toHaveText("Para conferência: 1");
   await expect(dialogo).toContainText("Linhas lidas: 4");
-  await expect(page.getByText("2 pessoa(s) importada(s) com sucesso.")).toBeVisible();
+  await expect(page.getByText("2 pessoas importadas com sucesso.")).toBeVisible();
 
   // RNF 41.3: a linha para conferência vem primeiro, destacada e com a tag Conferir.
   const linhas = dialogo.locator("tbody tr");
