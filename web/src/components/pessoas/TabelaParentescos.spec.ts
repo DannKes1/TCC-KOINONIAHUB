@@ -113,3 +113,34 @@ describe("TabelaParentescos (RF12 / RNF 12.3)", () => {
     expect(wrapper.text()).toContain("Nenhum parentesco cadastrado.");
   });
 });
+
+// Revisão de usabilidade (13/12/2026), R2-PA2: no celular, uma linha por vínculo com
+// "Remover" escrito, no lugar da tabela de três colunas.
+describe("TabelaParentescos — celular (R2-PA2)", () => {
+  beforeAll(() => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  });
+  afterAll(() => {
+    Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: undefined });
+  });
+
+  it("lista sem tabela: nome, relacionamento, Remover na explícita e ⓘ na derivada", async () => {
+    const wrapper = montar([explicita, derivada]);
+
+    expect(wrapper.find("table").exists()).toBe(false);
+    const itens = wrapper.findAll(".lista-parentescos-item");
+    expect(itens).toHaveLength(2);
+    expect(itens[0]!.text()).toContain("Maria");
+    expect(itens[0]!.text()).toContain("Mãe");
+    expect(itens[0]!.get('[data-testid="parentesco-remover"]').text()).toBe("Remover");
+    expect(itens[1]!.find('[data-testid="parentesco-remover"]').exists()).toBe(false);
+    expect(itens[1]!.find('[data-testid="tag-derivado"]').exists()).toBe(true);
+
+    await itens[0]!.get('[data-testid="parentesco-remover"]').trigger("click");
+    expect(wrapper.emitted("remover")![0]).toEqual([explicita]);
+  });
+});

@@ -57,8 +57,10 @@ describe("DialogHistoricoPresencas (RF34 / CSU14)", () => {
     expect(texto("historico-presencas")).toBe("1");
     expect(texto("historico-faltas")).toBe("1");
     expect(texto("historico-percentual")).toBe("50%");
-    expect(texto("historico-total")).toBe("3");
-    expect(document.body.textContent).toContain("Histórico de Presenças - Caio");
+    // R2-HI2: sem o quinto cartão ("Registros no histórico") e com o título "de Caio".
+    expect(document.querySelectorAll(".historico-indicador")).toHaveLength(4);
+    expect(document.body.textContent).toContain("Histórico de presenças de Caio");
+    expect(texto("historico-aviso")).toContain("Só aulas Consolidadas contam na frequência.");
     wrapper.unmount();
   });
 
@@ -118,7 +120,6 @@ describe("DialogHistoricoPresencas (RF34 / CSU14)", () => {
     expect(texto("historico-consolidadas")).toBe("1");
     expect(texto("historico-faltas")).toBe("0");
     expect(texto("historico-percentual")).toBe("100%");
-    expect(texto("historico-total")).toBe("1");
     expect(texto("historico-recorte-turma")).toBe("Mostrando somente as presenças nesta turma.");
     wrapper.unmount();
   });
@@ -131,7 +132,6 @@ describe("DialogHistoricoPresencas (RF34 / CSU14)", () => {
     const cartoes = Array.from(document.querySelectorAll('[data-testid="historico-cartao"]'));
     expect(cartoes).toHaveLength(3);
     expect(document.body.textContent).toContain("Adultos");
-    expect(document.querySelector('[data-testid="historico-total"]')!.textContent?.trim()).toBe("3");
     expect(document.querySelector('[data-testid="historico-recorte-turma"]')).toBeNull();
     wrapper.unmount();
   });

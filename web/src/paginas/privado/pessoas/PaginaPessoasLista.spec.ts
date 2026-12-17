@@ -17,8 +17,9 @@ import { criarParentesco } from "../../../aplicacao/servicos/parentescosServico"
 // no topo quando a API devolve só a mensagem (400 `{ mensagem }`), junto ao campo quando
 // devolve o campo (`errors` do ValidationProblemDetails) — nunca no topo da página, e
 // some ao alterar um campo ou ao fechar o diálogo.
+const { requererConfirmacao } = vi.hoisted(() => ({ requererConfirmacao: vi.fn() }));
 vi.mock("primevue/useconfirm", () => ({
-  useConfirm: () => ({ require: vi.fn(), close: vi.fn() }),
+  useConfirm: () => ({ require: requererConfirmacao, close: vi.fn() }),
 }));
 
 function pessoa() {
@@ -92,6 +93,18 @@ function clicar(testid: string) {
   document.querySelector<HTMLButtonElement>(`[data-testid="${testid}"]`)!.click();
 }
 
+// Abre o ⋮ da primeira linha (ou cartão) e aciona o item pelo rótulo.
+async function acionarNoMenu(wrapper: ReturnType<typeof mount>, rotulo: string) {
+  await wrapper.get('[data-testid="menu-acoes"]').trigger("click");
+  await flushPromises();
+  const item = Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item")).find((el) =>
+    el.textContent?.includes(rotulo),
+  );
+  expect(item, `item "${rotulo}" no ⋮`).toBeDefined();
+  item!.querySelector<HTMLElement>(".p-menu-item-link")!.click();
+  await flushPromises();
+}
+
 function digitar(seletor: string, valor: string) {
   const campo = document.querySelector<HTMLInputElement>(seletor)!;
   campo.value = valor;
@@ -122,7 +135,7 @@ describe("PaginaPessoasLista — erro da API dentro do diálogo (Corretiva G3)",
     vi.mocked(criarPessoa).mockRejectedValue(rejeicao({ mensagem: EM_USO }));
     const wrapper = await montar();
 
-    await wrapper.find('button[aria-label="Nova Pessoa"]').trigger("click");
+    await wrapper.find('button[aria-label="Nova pessoa"]').trigger("click");
     await flushPromises();
     digitar("#pessoa-formulario-nome", "Bia Souza");
     await flushPromises();
@@ -144,7 +157,7 @@ describe("PaginaPessoasLista — erro da API dentro do diálogo (Corretiva G3)",
 
     clicar("pessoa-dialogo-cancelar");
     await flushPromises();
-    await wrapper.find('button[aria-label="Nova Pessoa"]').trigger("click");
+    await wrapper.find('button[aria-label="Nova pessoa"]').trigger("click");
     await flushPromises();
     expect(erroDoDialogo()).toBeNull();
 
@@ -178,7 +191,7 @@ describe("PaginaPessoasLista — erro da API dentro do diálogo (Corretiva G3)",
   it("Nova pessoa sem nome: erro junto ao campo e a API não é chamada", async () => {
     const wrapper = await montar();
 
-    await wrapper.find('button[aria-label="Nova Pessoa"]').trigger("click");
+    await wrapper.find('button[aria-label="Nova pessoa"]').trigger("click");
     await flushPromises();
     clicar("pessoa-dialogo-salvar");
     await flushPromises();
@@ -200,8 +213,8 @@ describe("PaginaPessoasLista — erro da API dentro do diálogo (Corretiva G3)",
     vi.mocked(criarParentesco).mockRejectedValue(rejeicao({ mensagem: JA_REGISTRADO }));
     const wrapper = await montar();
 
-    wrapper.find("tbody .pi-share-alt").element.closest("button")!.click();
-    await flushPromises();
+    // Revisão de usabilidade (13/12/2026): Parentescos fica no ⋮ da linha.
+    await acionarNoMenu(wrapper, "Parentescos");
 
     clicar("parentesco-dialogo-salvar");
     await flushPromises();
@@ -251,12 +264,85 @@ describe("PaginaPessoasLista — erro da API dentro do diálogo (Corretiva G3)",
 
     clicar("pessoa-dialogo-salvar");
     await flushPromises();
+    // Inativar pelo Editar pede confirmação antes (decisão do autor de 15/12/2026).
+    requererConfirmacao.mock.calls[requererConfirmacao.mock.calls.length - 1]![0].accept!();
+    await flushPromises();
     expect(atualizarPessoa).toHaveBeenCalledTimes(1);
     expect(vi.mocked(atualizarPessoa).mock.calls[0]?.[1]).toMatchObject({ CEP: "77777-777", Situacao: "Inativo" });
     expect(document.querySelector('[data-testid="pessoa-cep-erro"]')).toBeNull();
     expect(erroDoDialogo()!.textContent).toContain(UNICO_ADMIN);
     expect(wrapper.text()).not.toContain(UNICO_ADMIN);
 
+    wrapper.unmount();
+  });
+});
+
+// Decisão do autor de 15/12/2026, regra dos diálogos de Editar: Situação Inativa pede
+// confirmação com a consequência que a API aplica (PessoaServico.AtualizarAsync).
+describe("PaginaPessoasLista — Editar com Situação Inativa", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    requererConfirmacao.mockReset();
+    vi.mocked(atualizarPessoa).mockReset();
+    vi.mocked(atualizarPessoa).mockResolvedValue(undefined as never);
+  });
+
+  async function escolherInativaESalvar(possuiConta = false) {
+    vi.mocked(obterPessoa).mockResolvedValueOnce({ ...pessoa(), possuiConta });
+    const wrapper = await montar();
+    clicar("pessoa-editar");
+    await flushPromises();
+    const situacao = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "pessoa-formulario-situacao");
+    situacao!.vm.$emit("update:modelValue", "Inativo");
+    await flushPromises();
+    clicar("pessoa-dialogo-salvar");
+    await flushPromises();
+    return wrapper;
+  }
+
+  it("sem conta: pergunta com as matrículas e atribuições encerradas e grava ao aceitar", async () => {
+    const wrapper = await escolherInativaESalvar();
+
+    expect(requererConfirmacao).toHaveBeenCalledTimes(1);
+    const opcoes = requererConfirmacao.mock.calls[0]![0];
+    expect(opcoes.header).toBe("Inativar pessoa");
+    expect(opcoes.message).toBe(
+      "Deseja inativar Ana Lima? As matrículas e as atribuições ativas desta pessoa serão encerradas com a data de hoje. Reativar a pessoa depois não desfaz isso.",
+    );
+    expect(opcoes.acceptLabel).toBe("Inativar");
+    expect(atualizarPessoa).not.toHaveBeenCalled();
+
+    opcoes.accept!();
+    await flushPromises();
+    expect(atualizarPessoa).toHaveBeenCalledWith(1, expect.objectContaining({ Situacao: "Inativo" }));
+    wrapper.unmount();
+  });
+
+  it("com conta: a mensagem avisa que a conta de acesso também é inativada", async () => {
+    const wrapper = await escolherInativaESalvar(true);
+    expect(requererConfirmacao.mock.calls[0]![0].message).toBe(
+      "Deseja inativar Ana Lima? As matrículas e as atribuições ativas desta pessoa serão encerradas com a data de hoje. A conta de acesso dela também será inativada. Reativar a pessoa depois não desfaz isso.",
+    );
+    wrapper.unmount();
+  });
+
+  it("Cancelar na confirmação não grava e o diálogo continua aberto", async () => {
+    const wrapper = await escolherInativaESalvar();
+    requererConfirmacao.mock.calls[0]![0].reject!();
+    await flushPromises();
+    expect(atualizarPessoa).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="pessoa-dialogo-salvar"]')).not.toBeNull();
+    wrapper.unmount();
+  });
+
+  it("Salvar sem mudar a Situação não pergunta", async () => {
+    const wrapper = await montar();
+    clicar("pessoa-editar");
+    await flushPromises();
+    clicar("pessoa-dialogo-salvar");
+    await flushPromises();
+    expect(requererConfirmacao).not.toHaveBeenCalled();
+    expect(atualizarPessoa).toHaveBeenCalledWith(1, expect.objectContaining({ Situacao: "Ativo" }));
     wrapper.unmount();
   });
 });
@@ -293,6 +379,122 @@ describe("PaginaPessoasLista — situação na URL (quarto grupo)", () => {
     await filtro.vm.$emit("update:modelValue", "Ativo");
     await flushPromises();
     expect(roteadorAtual.currentRoute.value.query).toEqual({});
+    wrapper.unmount();
+  });
+});
+
+// Revisão de usabilidade (13/12/2026), PE1 a PE3, R2-PE1, R2-PA1, R2-DG1 a R2-DG3: cartões no
+// celular, ações com rótulo e ⋮, campos na ordem de uso, legenda do obrigatório, vínculo
+// com o sentido no rótulo e foco no campo com erro.
+describe("PaginaPessoasLista — revisão de usabilidade", () => {
+  function definirTela(compacta: boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: compacta, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  }
+
+  const INATIVA = { ...pessoa(), id: 3, nome: "Joaquim Pereira", situacao: "Inativo", email: null, celular: null };
+
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    definirTela(false);
+  });
+  afterEach(() => definirTela(false));
+
+  it("computador: colunas sem Nascimento e Criado em, Inativada em só fora de Ativas, Editar e o ⋮", async () => {
+    vi.mocked(listarPessoas).mockResolvedValueOnce([pessoa(), INATIVA] as never);
+    const wrapper = await montar();
+
+    expect(wrapper.text()).toContain("Cadastro das pessoas da igreja");
+    expect(wrapper.findAll("thead th").map((th) => th.text().trim())).toEqual([
+      "Nome", "Situação", "Celular", "E-mail", "Ações",
+    ]);
+    expect(wrapper.find("tbody").text()).toContain("Ativa");
+    expect(wrapper.get('[data-testid="pessoa-editar"]').text()).toContain("Editar");
+
+    await wrapper.get('[data-testid="menu-acoes"]').trigger("click");
+    await flushPromises();
+    expect(Array.from(document.querySelectorAll(".p-menu-item")).map((el) => el.textContent?.trim())).toEqual([
+      "Parentescos",
+      "Histórico de presenças",
+    ]);
+    wrapper.unmount();
+
+    vi.mocked(listarPessoas).mockResolvedValueOnce([pessoa(), INATIVA] as never);
+    const todas = await montar("/pessoas?situacao=todas");
+    expect(todas.findAll("thead th").map((th) => th.text().trim())).toContain("Inativada em");
+    todas.unmount();
+  });
+
+  it("celular: cartões com contato, etiqueta só na inativa, Importar CSV como botão no cabeçalho", async () => {
+    definirTela(true);
+    vi.mocked(listarPessoas).mockResolvedValueOnce([pessoa(), INATIVA] as never);
+    const wrapper = await montar("/pessoas?situacao=todas");
+
+    expect(wrapper.find("table").exists()).toBe(false);
+    const cartoes = wrapper.findAll('[data-testid="pessoa-cartao"]');
+    expect(cartoes.map((c) => c.find(".cartao-item-titulo").text())).toEqual(["Ana Lima", "Joaquim Pereira"]);
+    expect(cartoes[0]!.text()).toContain("ana@teste.com");
+    expect(cartoes[0]!.find(".cartao-item-chips").exists()).toBe(false);
+    expect(cartoes[1]!.text()).toContain("Inativa");
+    expect(cartoes[1]!.text()).toContain("Sem contato cadastrado");
+    expect(wrapper.find('button[aria-label="Recarregar"]').text()).toBe("");
+    // Importar CSV é a única ação do cabeçalho: botão direto, sem ⋮ (ajuste de 14/12/2026).
+    expect(wrapper.find('button[aria-label="Mais ações de Pessoas"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="pessoa-importar"]').text()).toContain("Importar CSV");
+    wrapper.unmount();
+  });
+
+  it("Nova pessoa: legenda do obrigatório, sem Situação, contato antes do endereço; Editar tem Situação e Salvar", async () => {
+    const wrapper = await montar();
+
+    clicar("pessoa-nova");
+    await flushPromises();
+    const dialogo = document.querySelector(".p-dialog")!;
+    expect(dialogo.querySelector('[data-testid="legenda-obrigatorio"]')!.textContent).toBe("Campos com * são obrigatórios.");
+    expect(dialogo.querySelector("#pessoa-formulario-situacao")).toBeNull();
+    const ids = Array.from(dialogo.querySelectorAll("input[id]")).map((el) => el.id);
+    expect(ids.indexOf("pessoa-formulario-celular")).toBeLessThan(ids.indexOf("pessoa-formulario-cep"));
+    expect(ids.indexOf("pessoa-formulario-cep")).toBe(ids.indexOf("pessoa-formulario-endereco") - 1);
+    clicar("pessoa-dialogo-cancelar");
+    await flushPromises();
+
+    clicar("pessoa-editar");
+    await flushPromises();
+    expect(document.querySelector('[data-testid="pessoa-formulario-situacao"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="pessoa-dialogo-salvar"]')!.textContent).toContain("Salvar");
+    wrapper.unmount();
+  });
+
+  it("CEP inválido: o foco vai para o campo CEP", async () => {
+    const wrapper = await montar();
+
+    clicar("pessoa-nova");
+    await flushPromises();
+    digitar("#pessoa-formulario-nome", "Carla");
+    digitar("#pessoa-formulario-cep", "123");
+    await flushPromises();
+    clicar("pessoa-dialogo-salvar");
+    await flushPromises();
+
+    expect(document.querySelector('[data-testid="pessoa-cep-erro"]')).not.toBeNull();
+    expect(document.activeElement?.id).toBe("pessoa-formulario-cep");
+    wrapper.unmount();
+  });
+
+  it("Parentescos: título com o nome e o rótulo diz o sentido do vínculo", async () => {
+    const wrapper = await montar();
+
+    await acionarNoMenu(wrapper, "Parentescos");
+    expect(document.querySelector(".p-dialog-title")!.textContent).toBe("Parentescos de Ana Lima");
+    expect(document.querySelector('label[for="pessoa-parentesco-relacionamento"]')!.textContent).toContain(
+      "O que essa pessoa é de Ana Lima *",
+    );
+    expect(document.querySelector('[data-testid="parentesco-dica"]')!.textContent!.replace(/\s+/g, " ")).toContain(
+      "Exemplo: escolha Mãe se o parente é a mãe de Ana Lima.",
+    );
     wrapper.unmount();
   });
 });

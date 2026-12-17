@@ -6,6 +6,12 @@ import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import FieldError from "../../../components/ui/FieldError.vue";
+import CartaoItem from "../../../components/ui/CartaoItem.vue";
+import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
+import LegendaObrigatorio from "../../../components/ui/LegendaObrigatorio.vue";
+import { usarTelaCompacta } from "../../../aplicacao/composables/usarTelaCompacta";
+import { usarMostrarMais } from "../../../aplicacao/composables/usarMostrarMais";
+import type { MenuItem } from "primevue/menuitem";
 
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 import { usarFormularioDialogo } from "../../../aplicacao/composables/usarFormularioDialogo";
@@ -15,7 +21,7 @@ import InputMask from "primevue/inputmask";
 
 import DialogImportarPessoas from "./DialogImportarPessoas.vue";
 
-import { toastSuccess } from "../../../aplicacao/servicos/notificacoes";
+import { confirmarAsync, toastSuccess } from "../../../aplicacao/servicos/notificacoes";
 
 
 import {
@@ -46,11 +52,13 @@ import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import Dropdown from "primevue/dropdown";
 import Calendar from "primevue/calendar";
+import Tag from "primevue/tag";
 
 import { useConfirm } from "primevue/useconfirm";
 
 const confirm = useConfirm();
 const { carregando, erro, run, clearErrors } = useAsync();
+const compacta = usarTelaCompacta();
 
 // Corretiva G5: erro do salvar dentro do diálogo, validação local no campo e limpeza ao
 // fechar ou alterar ficam no composable (antes o bloco se repetia em cada página).
@@ -93,10 +101,21 @@ const busca = ref("");
 // Entrega G: a lista abre com as pessoas ativas; "Todas" é escolha explícita (limpar).
 const filtroSituacao = ref<string | null>("Ativo");
 
-const opcoesSituacao = [
-  { label: "Ativo", value: "Ativo" },
-  { label: "Inativo", value: "Inativo" },
+// Revisão de usabilidade (13/12/2026): a situação da pessoa no feminino na tela, como
+// turma, matrícula e atribuição. O valor gravado continua "Ativo" ou "Inativo".
+const opcoesFiltroSituacao = [
+  { label: "Ativas", value: "Ativo" },
+  { label: "Inativas", value: "Inativo" },
 ];
+
+const opcoesSituacao = [
+  { label: "Ativa", value: "Ativo" },
+  { label: "Inativa", value: "Inativo" },
+];
+
+function rotuloSituacao(situacao?: string | null) {
+  return situacao === "Inativo" ? "Inativa" : "Ativa";
+}
 
 // Quarto grupo: a situação fica na URL (?situacao=; "todas" quando o filtro é limpo); a
 // busca, que pode conter nome, e-mail ou celular, não.
@@ -225,6 +244,7 @@ async function abrirEdicao(pessoa: PessoaVM) {
     const completa = await obterPessoa(pessoa.id);
     editandoId.value = completa.id;
     editandoPossuiConta.value = completa.possuiConta;
+    edicaoOriginal.value = completa;
     popularFormulario(completa);
     dialogPessoaAberto.value = true;
   }, "Não foi possível carregar os dados desta pessoa.");
@@ -338,8 +358,39 @@ const pessoasFiltradas = computed(() => {
       !situacao || String(pessoa.situacao ?? "").toLowerCase() === situacao;
 
     return bateBusca && bateSituacao;
-  });
+  }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 });
+
+const {
+  visiveis: pessoasVisiveis,
+  restantes: pessoasRestantes,
+  rotulo: pessoasRotulo,
+  mostrarMais,
+} = usarMostrarMais(pessoasFiltradas, 10);
+
+// "Inativado em" só quando a lista pode ter pessoa inativa.
+const mostrarInativadoEm = computed(() => filtroSituacao.value !== "Ativo");
+
+// Revisão de usabilidade (PE1, PE2): "Editar" com rótulo e as outras duas ações no ⋮,
+// no cartão do celular e na linha da tabela (antes três botões só com ícone, e o de
+// Parentescos parecia "compartilhar").
+function itensAcoes(pessoa: PessoaVM): MenuItem[] {
+  return [
+    { label: "Parentescos", icon: "pi pi-users", command: () => abrirParentescos(pessoa) },
+    { label: "Histórico de presenças", icon: "pi pi-calendar", command: () => abrirHistorico(pessoa) },
+  ];
+}
+
+// PE3: no celular, "Importar CSV" (uso raro) fica ao lado de "Nova pessoa", contornado.
+// Sendo a única ação, o MenuAcoes mostra o botão direto, sem o ⋮ (ajuste de 14/12/2026).
+const itensCabecalho = computed<MenuItem[]>(() => [
+  { label: "Importar CSV", icon: "pi pi-upload", testid: "pessoa-importar", command: () => (dialogImportarAberto.value = true) },
+]);
+
+function contato(pessoa: PessoaVM) {
+  const partes = [pessoa.celular, pessoa.email].filter((v) => Boolean(v && String(v).trim()));
+  return partes.length > 0 ? partes.join(" · ") : "Sem contato cadastrado";
+}
 
 const pessoasDisponiveisParaParentesco = computed(() => {
   const pessoaBase = pessoaSelecionadaParentescos.value;
@@ -374,8 +425,39 @@ async function carregarParentescos() {
   }, "Não foi possível carregar os parentescos.");
 }
 
+// Decisão do autor de 15/12/2026, regra dos diálogos de Editar: passar a Situação de Ativa para
+// Inativa pede confirmação com a consequência que a API aplica (PessoaServico.AtualizarAsync):
+// matrículas e atribuições ativas encerradas com a data de hoje e, se houver, a conta de acesso
+// inativada. Reativar a pessoa não desfaz nada disso. Cancelar deixa o diálogo aberto.
+const edicaoOriginal = ref<PessoaVM | null>(null);
+
+function mensagemInativarPessoa(nome: string, possuiConta: boolean): string {
+  return [
+    `Deseja inativar ${nome}?`,
+    "As matrículas e as atribuições ativas desta pessoa serão encerradas com a data de hoje.",
+    ...(possuiConta ? ["A conta de acesso dela também será inativada."] : []),
+    "Reativar a pessoa depois não desfaz isso.",
+  ].join(" ");
+}
+
+function confirmarInativacaoNoEditar(): Promise<boolean> {
+  const original = edicaoOriginal.value;
+  const vaiInativar = (textoOuNull(formulario.situacao) ?? "Ativo") === "Inativo";
+  if (editandoId.value === null || !original || original.situacao === "Inativo" || !vaiInativar) {
+    return Promise.resolve(true);
+  }
+  return confirmarAsync(confirm, {
+    header: "Inativar pessoa",
+    message: mensagemInativarPessoa(original.nome, original.possuiConta),
+    icon: "pi pi-exclamation-triangle",
+    acceptLabel: "Inativar",
+    rejectLabel: "Cancelar",
+  });
+}
+
 async function salvarPessoa() {
   if (!validarFormulario()) return;
+  if (!(await confirmarInativacaoNoEditar())) return;
 
   const payload = {
     Nome: formulario.nome.trim(),
@@ -449,26 +531,36 @@ onMounted(carregarLista);
 
 <template>
   <div class="page-container">
-    <PageHeader
-      titulo="Pessoas"
-      subtitulo="Cadastro, consulta, vínculos familiares e histórico de presença das pessoas da igreja"
-    >
+    <PageHeader titulo="Pessoas" subtitulo="Cadastro das pessoas da igreja">
       <template #acoes>
-        <Button label="Nova Pessoa" icon="pi pi-plus" data-testid="pessoa-nova" @click="abrirNovo" />
-        <Button
-          label="Importar CSV"
-          icon="pi pi-upload"
-          severity="secondary"
-          data-testid="pessoa-importar"
-          @click="dialogImportarAberto = true"
-        />
-        <Button
-          label="Recarregar"
-          icon="pi pi-refresh"
-          severity="secondary"
-          :loading="carregando"
-          @click="carregarLista"
-        />
+        <Button label="Nova pessoa" icon="pi pi-plus" data-testid="pessoa-nova" @click="abrirNovo" />
+        <template v-if="compacta">
+          <MenuAcoes :itens="itensCabecalho" rotulo="Mais ações de Pessoas" />
+          <Button
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            aria-label="Recarregar"
+            :loading="carregando"
+            @click="carregarLista"
+          />
+        </template>
+        <template v-else>
+          <Button
+            label="Importar CSV"
+            icon="pi pi-upload"
+            severity="secondary"
+            data-testid="pessoa-importar"
+            @click="dialogImportarAberto = true"
+          />
+          <Button
+            label="Recarregar"
+            icon="pi pi-refresh"
+            severity="secondary"
+            :loading="carregando"
+            @click="carregarLista"
+          />
+        </template>
       </template>
     </PageHeader>
 
@@ -480,7 +572,7 @@ onMounted(carregarLista);
         <InputText
           id="pessoas-filtro-busca"
           v-model="busca"
-          placeholder="Pesquisar por nome, e-mail ou celular..."
+          placeholder="Buscar por nome, e-mail ou celular"
         />
       </div>
 
@@ -494,7 +586,7 @@ onMounted(carregarLista);
           labelId="pessoas-filtro-situacao"
           ariaLabelledby="pessoas-filtro-situacao-rotulo"
           v-model="filtroSituacao"
-          :options="opcoesSituacao"
+          :options="opcoesFiltroSituacao"
           optionLabel="label"
           optionValue="value"
           showClear
@@ -509,83 +601,122 @@ onMounted(carregarLista);
     </div>
 
     <LoadingOverlay :loading="carregando" texto="Carregando pessoas...">
+      <!-- Celular: cartões (PE1). Antes nenhuma ação aparecia sem arrastar a tabela. -->
+      <div v-if="compacta" class="lista-cartoes" data-testid="pessoas-cartoes">
+        <CartaoItem
+          v-for="pessoa in pessoasVisiveis"
+          :key="pessoa.id"
+          :titulo="pessoa.nome"
+          data-testid="pessoa-cartao"
+        >
+          <template v-if="pessoa.situacao === 'Inativo'" #chips>
+            <Tag value="Inativa" severity="secondary" />
+          </template>
+          <template #meta>{{ contato(pessoa) }}</template>
+          <template #acoes>
+            <Button
+              label="Editar"
+              icon="pi pi-pencil"
+              severity="secondary"
+              outlined
+              class="acao-principal"
+              :disabled="carregando"
+              data-testid="pessoa-editar"
+              @click="abrirEdicao(pessoa)"
+            />
+            <MenuAcoes
+              :itens="itensAcoes(pessoa)"
+              :rotulo="`Mais ações de ${pessoa.nome}`"
+              :desabilitado="carregando"
+            />
+          </template>
+        </CartaoItem>
+
+        <p v-if="!carregando && pessoasVisiveis.length === 0" class="lista-vazia">
+          Nenhuma pessoa encontrada para os filtros aplicados.
+        </p>
+
+        <Button
+          v-if="pessoasRestantes > 0"
+          :label="pessoasRotulo"
+          severity="secondary"
+          text
+          class="mostrar-mais"
+          data-testid="pessoas-mostrar-mais"
+          @click="mostrarMais"
+        />
+      </div>
+
+      <!-- Computador: sem "Criado em" e "Nascimento", "Inativado em" só fora do filtro
+           Ativas, "Editar" com rótulo e o ⋮ (PE2). -->
       <DataTable
+        v-else
         :value="pessoasFiltradas"
         paginator
+        :alwaysShowPaginator="false"
         :rows="10"
-        rowHover
         sortField="nome"
         :sortOrder="1"
         dataKey="id"
-        responsiveLayout="scroll"
       >
-        <Column field="nome" header="Nome" sortable />
-        <Column field="situacao" header="Situação" sortable />
-
-        <Column header="Nascimento" style="width: 130px">
+        <Column field="nome" header="Nome" sortable style="min-width: 220px" />
+        <Column field="situacao" header="Situação" sortable style="width: 120px">
           <template #body="{ data }">
-            {{ formatarData(data.dataNascimento) }}
+            <Tag
+              :value="rotuloSituacao(data.situacao)"
+              :severity="data.situacao === 'Inativo' ? 'secondary' : 'success'"
+            />
           </template>
         </Column>
 
         <Column field="celular" header="Celular" />
         <Column field="email" header="E-mail" />
 
-        <Column header="Criado em" style="width: 130px">
-          <template #body="{ data }">
-            {{ formatarData(data.criadoEm) }}
-          </template>
-        </Column>
-
-        <Column header="Inativado em" style="width: 140px">
+        <Column v-if="mostrarInativadoEm" header="Inativada em" style="width: 140px">
           <template #body="{ data }">
             {{ formatarData(data.dataInativacao) }}
           </template>
         </Column>
 
-        <Column header="Ações" style="width: 240px">
+        <Column header="Ações" style="width: 170px">
           <template #body="{ data }">
-            <div style="display: flex; gap: 8px">
+            <div class="acoes-pessoa">
               <Button
+                label="Editar"
                 icon="pi pi-pencil"
                 severity="secondary"
+                outlined
                 size="small"
-                v-tooltip.top="'Editar'"
                 :disabled="carregando"
                 data-testid="pessoa-editar"
                 @click="abrirEdicao(data)"
               />
-              <Button
-                icon="pi pi-share-alt"
-                severity="help"
-                size="small"
-                v-tooltip.top="'Parentescos'"
-                :disabled="carregando"
-                data-testid="pessoa-parentescos"
-                @click="abrirParentescos(data)"
-              />
-              <Button
-                icon="pi pi-calendar"
-                severity="info"
-                size="small"
-                v-tooltip.top="'Histórico de Presenças'"
-                :disabled="carregando"
-                data-testid="pessoa-historico"
-                @click="abrirHistorico(data)"
+              <MenuAcoes
+                pequeno
+                :itens="itensAcoes(data)"
+                :rotulo="`Mais ações de ${data.nome}`"
+                :desabilitado="carregando"
               />
             </div>
           </template>
         </Column>
+        <template #empty>
+          <div style="padding: 14px; opacity: 0.7">
+            Nenhuma pessoa encontrada para os filtros aplicados.
+          </div>
+        </template>
       </DataTable>
     </LoadingOverlay>
 
+    <!-- R2-PE1: campos na ordem de uso (nome, contato, dados pessoais, endereço com o CEP
+         junto). Situação só na edição: a pessoa nova nasce Ativa. Clicar fora não fecha. -->
     <Dialog
       v-model:visible="dialogPessoaAberto"
       modal
       :closable="!salvando"
-      :dismissableMask="!salvando"
+      :dismissableMask="false"
       :header="editandoId === null ? 'Nova pessoa' : 'Editar pessoa'"
-      style="width: 920px; max-width: 96vw"
+      class="dialogo-g"
     >
       <div style="display: flex; flex-direction: column; gap: 16px">
         <InlineMessage
@@ -593,8 +724,12 @@ onMounted(carregarLista);
           tipo="erro"
           data-testid="pessoa-dialogo-erro"
         />
+        <LegendaObrigatorio />
 
-        <div class="pessoa-form-linha pessoa-form-linha--nome">
+        <div
+          class="pessoa-form-linha"
+          :class="editandoId === null ? 'pessoa-form-linha--uma' : 'pessoa-form-linha--nome'"
+        >
           <div style="display: flex; flex-direction: column; gap: 6px">
             <label for="pessoa-formulario-nome">Nome *</label>
             <InputText
@@ -609,7 +744,7 @@ onMounted(carregarLista);
             />
           </div>
 
-          <div style="display: flex; flex-direction: column; gap: 6px">
+          <div v-if="editandoId !== null" style="display: flex; flex-direction: column; gap: 6px">
             <label
               id="pessoa-formulario-situacao-rotulo"
               for="pessoa-formulario-situacao"
@@ -623,6 +758,7 @@ onMounted(carregarLista);
               optionLabel="label"
               optionValue="value"
               placeholder="Selecione a situação"
+              data-testid="pessoa-formulario-situacao"
             />
             <FieldError
               :texto="erroDoCampo('Situacao', 'situacao')"
@@ -630,7 +766,47 @@ onMounted(carregarLista);
           </div>
         </div>
 
-        <div class="pessoa-form-linha pessoa-form-linha--quatro">
+        <h3 class="pessoa-form-secao">Contato</h3>
+        <div class="pessoa-form-linha pessoa-form-linha--duas">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="pessoa-formulario-celular">Celular</label>
+            <InputText
+              id="pessoa-formulario-celular"
+              v-model="formulario.celular"
+              placeholder="(69) 99999-0000"
+              maxlength="20"
+              inputmode="tel"
+            />
+            <FieldError
+              data-testid="pessoa-celular-erro"
+              :texto="erroDoCampo('Celular', 'celular')"
+            />
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <label for="pessoa-formulario-email">E-mail</label>
+            <InputText
+              id="pessoa-formulario-email"
+              v-model="formulario.email"
+              placeholder="email@dominio.com"
+              maxlength="100"
+              inputmode="email"
+              :disabled="editandoPossuiConta"
+            />
+            <small
+              v-if="editandoPossuiConta"
+              data-testid="pessoa-email-dica"
+              style="font-size: 12px; color: var(--ipb-cinza-claro, #7a7a7a)"
+            >
+              E-mail de acesso, definido na criação da conta.
+            </small>
+            <FieldError
+              :texto="erroDoCampo('Email', 'email')"
+            />
+          </div>
+        </div>
+
+        <div class="pessoa-form-linha pessoa-form-linha--tres">
           <div style="display: flex; flex-direction: column; gap: 6px">
             <label for="pessoa-formulario-nascimento"
               >Data de nascimento</label
@@ -689,7 +865,10 @@ onMounted(carregarLista);
               :texto="erroDoCampo('EstadoCivil', 'estadoCivil')"
             />
           </div>
+        </div>
 
+        <h3 class="pessoa-form-secao">Endereço</h3>
+        <div class="pessoa-form-linha pessoa-form-linha--cep">
           <div style="display: flex; flex-direction: column; gap: 6px">
             <label for="pessoa-formulario-cep">CEP</label>
             <InputMask
@@ -705,46 +884,7 @@ onMounted(carregarLista);
               :texto="erroDoCampo('CEP', 'cep')"
             />
           </div>
-        </div>
 
-        <div class="pessoa-form-linha pessoa-form-linha--duas">
-          <div style="display: flex; flex-direction: column; gap: 6px">
-            <label for="pessoa-formulario-celular">Celular</label>
-            <InputText
-              id="pessoa-formulario-celular"
-              v-model="formulario.celular"
-              placeholder="Celular / WhatsApp"
-              maxlength="20"
-            />
-            <FieldError
-              data-testid="pessoa-celular-erro"
-              :texto="erroDoCampo('Celular', 'celular')"
-            />
-          </div>
-
-          <div style="display: flex; flex-direction: column; gap: 6px">
-            <label for="pessoa-formulario-email">E-mail</label>
-            <InputText
-              id="pessoa-formulario-email"
-              v-model="formulario.email"
-              placeholder="email@dominio.com"
-              maxlength="100"
-              :disabled="editandoPossuiConta"
-            />
-            <small
-              v-if="editandoPossuiConta"
-              data-testid="pessoa-email-dica"
-              style="font-size: 12px; color: var(--ipb-cinza-claro, #7a7a7a)"
-            >
-              E-mail de acesso, definido na criação da conta.
-            </small>
-            <FieldError
-              :texto="erroDoCampo('Email', 'email')"
-            />
-          </div>
-        </div>
-
-        <div class="pessoa-form-linha pessoa-form-linha--endereco">
           <div style="display: flex; flex-direction: column; gap: 6px">
             <label for="pessoa-formulario-endereco">Endereço</label>
             <InputText
@@ -755,7 +895,9 @@ onMounted(carregarLista);
             />
             <FieldError :texto="erroDoCampo('Endereco', 'endereco')" />
           </div>
+        </div>
 
+        <div class="pessoa-form-linha pessoa-form-linha--cidade">
           <div style="display: flex; flex-direction: column; gap: 6px">
             <label for="pessoa-formulario-bairro">Bairro</label>
             <InputText
@@ -802,7 +944,7 @@ onMounted(carregarLista);
           @click="dialogPessoaAberto = false"
         />
         <Button
-          :label="editandoId === null ? 'Salvar' : 'Atualizar'"
+          label="Salvar"
           icon="pi pi-check"
           :loading="salvando"
           data-testid="pessoa-dialogo-salvar"
@@ -815,9 +957,9 @@ onMounted(carregarLista);
       v-model:visible="dialogParentescosAberto"
       modal
       :closable="!(salvandoParentesco || carregando)"
-      :dismissableMask="!(salvandoParentesco || carregando)"
-      :header="`Parentescos - ${pessoaSelecionadaParentescos?.nome ?? ''}`"
-      style="width: 860px; max-width: 96vw"
+      :dismissableMask="false"
+      :header="`Parentescos de ${pessoaSelecionadaParentescos?.nome ?? ''}`"
+      class="dialogo-g"
     >
       <div style="display: flex; flex-direction: column; gap: 14px">
         <InlineMessage
@@ -827,6 +969,7 @@ onMounted(carregarLista);
         />
         <!-- Erro de carregar ou remover (instância da página). -->
         <InlineMessage :texto="erro" tipo="erro" />
+        <LegendaObrigatorio />
 
         <div class="pessoa-form-linha pessoa-form-linha--parentesco">
           <div style="display: flex; flex-direction: column; gap: 6px">
@@ -853,8 +996,10 @@ onMounted(carregarLista);
           </div>
 
           <div style="display: flex; flex-direction: column; gap: 6px">
+            <!-- R2-PA1: o rótulo diz o sentido do vínculo (RNF 12.4: "Mãe" indica que o
+                 parente é mãe da pessoa). -->
             <label for="pessoa-parentesco-relacionamento"
-              >Relacionamento *</label
+              >O que essa pessoa é de {{ pessoaSelecionadaParentescos?.nome ?? "" }} *</label
             >
             <Dropdown
               labelId="pessoa-parentesco-relacionamento"
@@ -863,9 +1008,13 @@ onMounted(carregarLista);
               optionLabel="label"
               optionValue="value"
               editable
-              placeholder="Selecione ou digite"
+              placeholder="Escolha ou escreva"
               :pt="{ label: { maxlength: 50 } }"
             />
+            <small class="pessoa-form-dica" data-testid="parentesco-dica">
+              Exemplo: escolha Mãe se o parente é a mãe de
+              {{ pessoaSelecionadaParentescos?.nome ?? "" }}.
+            </small>
             <FieldError
               :texto="
                 erroDoCampoParentesco('TipoRelacionamento', 'tipoRelacionamento')
@@ -964,41 +1113,91 @@ onMounted(carregarLista);
   width: 100%;
 }
 
-.pessoa-form-linha--nome {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+.pessoa-form-linha--uma {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.pessoa-form-linha--quatro {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.pessoa-form-linha--nome {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
 
 .pessoa-form-linha--duas {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.pessoa-form-linha--endereco {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 120px;
+.pessoa-form-linha--tres {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.pessoa-form-linha--cep {
+  grid-template-columns: 160px minmax(0, 1fr);
+}
+
+.pessoa-form-linha--cidade {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 90px;
+}
+
+/* R2-PA2: Parente e o vínculo alinhados no topo (o Select editável é mais baixo e,
+   com align-items: end, os rótulos ficavam em alturas diferentes). */
 .pessoa-form-linha--parentesco {
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
-  align-items: end;
+  align-items: start;
+}
+
+.pessoa-form-linha--parentesco > .p-button {
+  margin-top: 27px;
+}
+
+.pessoa-form-linha--parentesco :deep(.p-select) {
+  min-height: 2.5rem;
+}
+
+.pessoa-form-secao {
+  margin: 4px 0 -6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ipb-verde, #234f32);
+}
+
+.pessoa-form-dica {
+  font-size: 12.5px;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
+.acoes-pessoa {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* Os botões da linha não encolhem: com a ação única como botão direto (ajuste de
+   14/12/2026), o "Editar" chegava a virar "Edi". */
+.acoes-pessoa > * {
+  flex-shrink: 0;
 }
 
 @media (max-width: 767.98px) {
-  .pessoa-form-linha--quatro,
-  .pessoa-form-linha--endereco {
+  .pessoa-form-linha--tres {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 575.98px) {
   .pessoa-form-linha--nome,
-  .pessoa-form-linha--quatro,
+  .pessoa-form-linha--tres,
   .pessoa-form-linha--duas,
-  .pessoa-form-linha--endereco,
+  .pessoa-form-linha--cidade,
   .pessoa-form-linha--parentesco {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pessoa-form-linha--cep {
+    grid-template-columns: 130px minmax(0, 1fr);
+  }
+
+  .pessoa-form-linha--parentesco > .p-button {
+    margin-top: 0;
   }
 
   .pessoa-form-linha--parentesco :deep(.p-button) {

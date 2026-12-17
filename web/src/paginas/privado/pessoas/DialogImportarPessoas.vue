@@ -6,6 +6,7 @@ import FieldError from "../../../components/ui/FieldError.vue";
 
 import { toastSuccess } from "../../../aplicacao/servicos/notificacoes";
 import { parseApiError } from "../../../aplicacao/servicos/apiError";
+import { plural } from "../../../aplicacao/dominio/plural";
 
 import { importarPessoas } from "../../../aplicacao/servicos/pessoasServico";
 import type {
@@ -26,6 +27,10 @@ const emit = defineEmits<{
 }>();
 
 const arquivo = ref<File | null>(null);
+// R2-IM1: o campo de arquivo nativo ("Choose File", em inglês e com 22 px) fica escondido
+// e o botão "Escolher arquivo" o aciona. O testid continua no campo (o E2E-07 usa
+// setInputFiles, que funciona com o campo escondido).
+const campoArquivo = ref<HTMLInputElement | null>(null);
 const enviando = ref(false);
 // Corretiva G4: o erro da API fica no topo do diálogo e a validação local ("selecione um
 // arquivo") junto ao campo; os dois somem ao escolher outro arquivo ou ao fechar. Toast
@@ -96,7 +101,7 @@ async function enviar() {
     // RNF 41.3: linhas ignoradas e para conferência ficam no relatório abaixo.
     if (dados.criados > 0) {
       toastSuccess(
-        `${dados.criados} pessoa(s) importada(s) com sucesso.`,
+        `${plural(dados.criados, "pessoa importada", "pessoas importadas")} com sucesso.`,
         "Importação concluída",
       );
       emit("importado");
@@ -137,8 +142,8 @@ const itensOrdenados = computed(() => {
     modal
     header="Importar pessoas (CSV)"
     :closable="!enviando"
-    :dismissableMask="!enviando"
-    style="width: 760px; max-width: 96vw"
+    :dismissableMask="false"
+    class="dialogo-m"
   >
     <div class="page-container">
       <InlineMessage
@@ -147,34 +152,70 @@ const itensOrdenados = computed(() => {
         data-testid="importacao-dialogo-erro"
       />
 
+      <!-- R2-IM1: os passos na ordem em que se faz (antes "Baixar modelo" vinha depois do
+           campo de arquivo, abaixo de um parágrafo de 70 palavras). -->
+      <ol class="importacao-passos" data-testid="importacao-passos">
+        <li>
+          <span>Baixe o modelo.</span>
+          <Button
+            label="Baixar modelo"
+            icon="pi pi-download"
+            severity="secondary"
+            outlined
+            size="small"
+            @click="baixarModelo"
+          />
+        </li>
+        <li>
+          <span>Preencha no Excel ou no Google Planilhas, uma pessoa por linha. Só o nome é obrigatório.</span>
+        </li>
+        <li>
+          <span>Salve como CSV e escolha o arquivo.</span>
+          <div class="importacao-arquivo">
+            <input
+              ref="campoArquivo"
+              type="file"
+              accept=".csv,.txt"
+              class="importacao-arquivo-nativo"
+              tabindex="-1"
+              aria-label="Arquivo CSV do rol de membros"
+              :disabled="enviando"
+              data-testid="importacao-arquivo"
+              @change="aoSelecionarArquivo"
+            />
+            <Button
+              label="Escolher arquivo"
+              icon="pi pi-paperclip"
+              severity="secondary"
+              size="small"
+              :disabled="enviando"
+              data-testid="importacao-escolher"
+              @click="campoArquivo?.click()"
+            />
+            <span class="importacao-arquivo-nome" data-testid="importacao-arquivo-nome">
+              {{ arquivo?.name ?? "Nenhum arquivo escolhido" }}
+            </span>
+          </div>
+          <FieldError
+            data-testid="importacao-arquivo-erro"
+            :texto="erroArquivo"
+          />
+        </li>
+      </ol>
+
       <InlineMessage
-        texto="Importe de uma só vez o rol de membros da igreja. O arquivo precisa da coluna 'Nome'. As demais colunas do modelo (Sexo, DataNascimento, EstadoCivil, Email, Celular, Endereco, Bairro, Cidade, Estado, CEP) são opcionais, e colunas fora do modelo são ignoradas. Linhas com e-mail já cadastrado são ignoradas. Linhas sem e-mail cujo nome já existe também são ignoradas e ficam sinalizadas para conferência."
+        texto="Pessoas com e-mail já cadastrado não entram de novo."
         tipo="info"
       />
 
-      <div
-        style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap"
-      >
-        <input
-          type="file"
-          accept=".csv,.txt"
-          aria-label="Arquivo CSV do rol de membros"
-          :disabled="enviando"
-          data-testid="importacao-arquivo"
-          @change="aoSelecionarArquivo"
-        />
-        <Button
-          label="Baixar modelo CSV"
-          icon="pi pi-download"
-          severity="secondary"
-          size="small"
-          @click="baixarModelo"
-        />
-      </div>
-      <FieldError
-        data-testid="importacao-arquivo-erro"
-        :texto="erroArquivo"
-      />
+      <details class="importacao-regras" data-testid="importacao-regras">
+        <summary>Ver regras da importação</summary>
+        <ul>
+          <li>Só a coluna Nome é obrigatória. As outras colunas do modelo podem ficar vazias, e colunas fora do modelo não são lidas.</li>
+          <li>Linha com e-mail já cadastrado não entra.</li>
+          <li>Linha sem e-mail com um nome que já existe também não entra e aparece destacada, para você conferir se é a mesma pessoa.</li>
+        </ul>
+      </details>
 
       <div
         v-if="resultado"
@@ -218,6 +259,7 @@ const itensOrdenados = computed(() => {
         <DataTable
           :value="itensOrdenados"
           paginator
+          :alwaysShowPaginator="false"
           :rows="8"
           dataKey="linha"
           responsiveLayout="scroll"
@@ -225,7 +267,7 @@ const itensOrdenados = computed(() => {
         >
           <Column field="linha" header="Linha" style="width: 80px" sortable />
           <Column field="nome" header="Nome" sortable />
-          <Column header="Status" style="width: 170px">
+          <Column header="Situação" style="width: 170px">
             <template #body="{ data }">
               <span style="display: inline-flex; gap: 6px; flex-wrap: wrap">
                 <Tag :value="data.status" :severity="severityItem(data.status)" />
@@ -267,6 +309,54 @@ const itensOrdenados = computed(() => {
 </template>
 
 <style scoped>
+.importacao-passos {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.importacao-passos > li > span {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.importacao-arquivo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Escondido só na tela: continua no formulário e recebe o arquivo pelo botão. */
+.importacao-arquivo-nativo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.importacao-arquivo-nome {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
+.importacao-regras summary {
+  cursor: pointer;
+  color: var(--ipb-verde, #234f32);
+  font-weight: 600;
+}
+
+.importacao-regras ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
 :deep(tr.linha-conferencia > td) {
   background: #fff4e5;
 }

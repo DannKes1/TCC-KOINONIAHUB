@@ -7,6 +7,7 @@ import Button from "primevue/button";
 import Tag from "primevue/tag";
 
 import type { ParentescoVM } from "../../aplicacao/modelos/dtos";
+import { usarTelaCompacta } from "../../aplicacao/composables/usarTelaCompacta";
 
 // RF12 / RNF 12.3 (CSU13 passo 2 e FA1): a mesma tabela do diálogo de Parentescos.
 // A linha derivada (grau inverso de um vínculo registrado no cadastro do parente)
@@ -24,6 +25,10 @@ const emit = defineEmits<{
 }>();
 
 const possuiDerivados = computed(() => props.itens.some((i) => i.derivado));
+
+// Revisão de usabilidade (13/12/2026), R2-PA2: no celular, uma linha por vínculo (nome,
+// relacionamento e "Remover" de 44 px) no lugar da tabela de três colunas em 306 px.
+const compacta = usarTelaCompacta();
 
 // Id da linha derivada com a explicação aberta (uma por vez). Fecha quando a lista
 // é recarregada, para não ficar apontando para uma linha que já não existe.
@@ -50,7 +55,52 @@ function explicacaoDerivado(item: ParentescoVM) {
 
 <template>
   <div style="display: flex; flex-direction: column; gap: 8px">
-    <DataTable :value="itens" dataKey="id" responsiveLayout="scroll" class="tabela-parentescos">
+    <ul v-if="compacta" class="lista-parentescos" data-testid="lista-parentescos">
+      <li v-for="item in itens" :key="item.id" class="lista-parentescos-item">
+        <div class="lista-parentescos-texto" :data-testid="`parentesco-${item.id}`">
+          <strong>{{ item.parenteNome }}</strong>
+          <span class="lista-parentescos-relacao">
+            {{ item.tipoRelacionamento }}
+            <Tag v-if="item.derivado" value="derivado" severity="secondary" data-testid="tag-derivado" />
+          </span>
+          <small
+            v-if="item.derivado && explicacaoAberta(item)"
+            :id="`explicacao-derivado-${item.id}`"
+            style="opacity: 0.8; line-height: 1.35"
+            data-testid="explicacao-derivado"
+          >
+            {{ explicacaoDerivado(item) }}
+          </small>
+        </div>
+        <Button
+          v-if="!item.derivado"
+          label="Remover"
+          severity="danger"
+          outlined
+          class="lista-parentescos-acao"
+          :disabled="carregando"
+          data-testid="parentesco-remover"
+          @click="emit('remover', item)"
+        />
+        <Button
+          v-else
+          type="button"
+          icon="pi pi-info-circle"
+          severity="secondary"
+          text
+          rounded
+          class="lista-parentescos-acao"
+          :aria-label="`Por que este vínculo não pode ser removido aqui: ${item.parenteNome}`"
+          :aria-expanded="explicacaoAberta(item) ? 'true' : 'false'"
+          :aria-controls="`explicacao-derivado-${item.id}`"
+          data-testid="parentesco-info-derivado"
+          @click="alternarExplicacao(item)"
+        />
+      </li>
+      <li v-if="itens.length === 0" class="lista-parentescos-vazia">Nenhum parentesco cadastrado.</li>
+    </ul>
+
+    <DataTable v-else :value="itens" dataKey="id" class="tabela-parentescos">
       <template #empty>
         <div style="padding: 14px; opacity: 0.7">Nenhum parentesco cadastrado.</div>
       </template>
@@ -86,8 +136,10 @@ function explicacaoDerivado(item: ParentescoVM) {
         <template #body="{ data }">
           <Button
             v-if="!data.derivado"
-            icon="pi pi-trash"
+            label="Remover"
             severity="danger"
+            outlined
+            size="small"
             :disabled="carregando"
             data-testid="parentesco-remover"
             @click="emit('remover', data)"
@@ -123,7 +175,51 @@ function explicacaoDerivado(item: ParentescoVM) {
 
 <style scoped>
 .tabela-parentescos :deep(.tabela-parentescos-acoes) {
-  width: 110px;
+  width: 120px;
+}
+
+.lista-parentescos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lista-parentescos-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ipb-cinza-borda, #e2e2e2);
+}
+
+.lista-parentescos-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lista-parentescos-relacao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
+.lista-parentescos-acao {
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.lista-parentescos-vazia {
+  padding: 14px;
+  opacity: 0.7;
 }
 
 /* Corretiva G5: a 360 px a coluna Ações ficava cortada na borda do diálogo de

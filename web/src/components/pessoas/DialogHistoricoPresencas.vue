@@ -129,8 +129,8 @@ function severityPresenca(presente: boolean) {
     :closable="!carregando"
     :dismissableMask="!carregando"
     :closeOnEscape="!carregando"
-    :header="`Histórico de Presenças - ${nome}`"
-    style="width: 980px; max-width: 96vw"
+    :header="`Histórico de presenças de ${nome}`"
+    class="dialogo-g"
     data-testid="historico-dialogo"
   >
     <div style="display: flex; flex-direction: column; gap: 14px">
@@ -168,17 +168,13 @@ function severityPresenca(presente: boolean) {
             {{ percentual }}
           </div>
         </div>
-        <div class="historico-indicador">
-          <div class="historico-indicador-rotulo">Registros no histórico</div>
-          <div class="historico-indicador-valor" data-testid="historico-total">
-            {{ historico.length }}
-          </div>
-        </div>
       </div>
 
+      <!-- R2-HI2: quatro indicadores (2x2 no celular) e o aviso curto, em cinza. -->
       <InlineMessage
-        texto="Os totais consideram somente aulas Consolidadas. Registros de aulas Em aberto ou Não realizadas aparecem na lista, mas não entram na frequência."
+        texto="Só aulas Consolidadas contam na frequência. As outras aparecem na lista, mas não contam."
         tipo="info"
+        data-testid="historico-aviso"
       />
 
       <LoadingOverlay :loading="carregando" texto="Carregando histórico de presenças...">
@@ -225,8 +221,8 @@ function severityPresenca(presente: boolean) {
           v-else
           :value="historico"
           paginator
+          :alwaysShowPaginator="false"
           :rows="10"
-          rowHover
           sortField="dataAula"
           :sortOrder="-1"
           dataKey="aulaId"
