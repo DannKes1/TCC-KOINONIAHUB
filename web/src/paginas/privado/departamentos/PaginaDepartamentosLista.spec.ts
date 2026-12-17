@@ -20,8 +20,9 @@ vi.mock("primevue/useconfirm", () => ({
   useConfirm: () => ({ require: requererConfirmacao, close: vi.fn() }),
 }));
 
+const sessao = vi.hoisted(() => ({ perfil: "Admin", isAdministrativo: true }));
 vi.mock("../../../aplicacao/armazenamentos/autenticacaoStore", () => ({
-  usarAutenticacaoStore: () => ({ perfil: "Admin", isAdministrativo: true }),
+  usarAutenticacaoStore: () => sessao,
 }));
 
 vi.mock("../../../aplicacao/servicos/departamentosServico", () => ({
@@ -41,7 +42,10 @@ let roteadorAtual: ReturnType<typeof createRouter>;
 async function montar(endereco = "/departamentos") {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: "/departamentos", component: PaginaDepartamentosLista }],
+    routes: [
+      { path: "/departamentos", component: PaginaDepartamentosLista },
+      { path: "/departamentos/:id/:aba?", component: { template: "<div />" } },
+    ],
   });
   await router.push(endereco);
   roteadorAtual = router;
@@ -63,6 +67,20 @@ function clicar(testid: string) {
   document.querySelector<HTMLButtonElement>(`[data-testid="${testid}"]`)!.click();
 }
 
+function itemDoMenu(rotulo: string) {
+  return Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item")).find((el) =>
+    el.textContent?.includes(rotulo),
+  );
+}
+
+// Abre o ⋮ da primeira linha (ou do elemento dado) e clica no item com o rótulo.
+async function acionarNoMenu(dentro: { get: (s: string) => { trigger: (e: string) => Promise<unknown> } }, rotulo: string) {
+  await dentro.get('[data-testid="menu-acoes"]').trigger("click");
+  await flushPromises();
+  itemDoMenu(rotulo)!.querySelector<HTMLElement>(".p-menu-item-link")!.click();
+  await flushPromises();
+}
+
 function digitar(seletor: string, valor: string) {
   const campo = document.querySelector<HTMLInputElement>(seletor)!;
   campo.value = valor;
@@ -79,7 +97,7 @@ describe("PaginaDepartamentosLista — erro dentro do diálogo (Corretiva G4)", 
     vi.mocked(criarDepartamento).mockRejectedValue(rejeicao({ mensagem: EM_USO }));
     const wrapper = await montar();
 
-    await wrapper.find('button[aria-label="Nova Turma"]').trigger("click");
+    await wrapper.find('button[aria-label="Nova turma"]').trigger("click");
     await flushPromises();
     digitar("#departamento-nome", "Jovens");
     await flushPromises();
@@ -100,13 +118,13 @@ describe("PaginaDepartamentosLista — erro dentro do diálogo (Corretiva G4)", 
   it("Nova Turma sem nome: erro junto ao campo e a API não é chamada", async () => {
     const wrapper = await montar();
 
-    await wrapper.find('button[aria-label="Nova Turma"]').trigger("click");
+    await wrapper.find('button[aria-label="Nova turma"]').trigger("click");
     await flushPromises();
     clicar("turma-dialogo-salvar");
     await flushPromises();
 
     expect(document.querySelector('[data-testid="turma-nome-erro"]')!.textContent).toContain(
-      "Informe o nome do departamento/turma.",
+      "Informe o nome da turma.",
     );
     expect(criarDepartamento).not.toHaveBeenCalled();
 
@@ -145,7 +163,7 @@ describe("PaginaDepartamentosLista — filtro, edição e inativação (CSU17)",
     await mostrar(wrapper, "Todas");
     expect(nomesNaTabela(wrapper)).toEqual(["Adultos", "Jovens"]);
 
-    await wrapper.find('input[placeholder="Buscar por nome ou tipo..."]').setValue("jov");
+    await wrapper.find('input[placeholder="Buscar turma pelo nome"]').setValue("jov");
     await flushPromises();
     expect(nomesNaTabela(wrapper)).toEqual(["Jovens"]);
 
@@ -156,8 +174,7 @@ describe("PaginaDepartamentosLista — filtro, edição e inativação (CSU17)",
     vi.mocked(atualizarDepartamento).mockResolvedValue(undefined as never);
     const wrapper = await montar();
 
-    await wrapper.get('[data-testid="turma-editar"]').trigger("click");
-    await flushPromises();
+    await acionarNoMenu(wrapper, "Editar");
     const campo = document.querySelector<HTMLInputElement>("#departamento-nome")!;
     expect(campo.value).toBe("Jovens");
 
@@ -168,7 +185,50 @@ describe("PaginaDepartamentosLista — filtro, edição e inativação (CSU17)",
 
     expect(atualizarDepartamento).toHaveBeenCalledWith(7, { Nome: "Jovens 2027", Tipo: "EBD", Ativo: true });
     expect(listarDepartamentos).toHaveBeenCalledTimes(2);
+    // Sem desmarcar "Ativa", o Salvar não pede confirmação.
+    expect(requererConfirmacao).not.toHaveBeenCalled();
 
+    wrapper.unmount();
+  });
+
+  // Testes manuais das telas 8 a 11 (16/12/2026): a situação fica só na ação do ⋮. O diálogo
+  // não tem a caixa "Ativa", a turma nova nasce ativa e o Editar mantém a situação.
+  it("Nova e Editar sem a caixa Ativa; a turma nova nasce ativa", async () => {
+    vi.mocked(criarDepartamento).mockResolvedValue(undefined as never);
+    const wrapper = await montar();
+
+    await wrapper.find('button[aria-label="Nova turma"]').trigger("click");
+    await flushPromises();
+    expect(document.querySelector("#depAtivo")).toBeNull();
+    expect(document.querySelector(".p-dialog")!.textContent).not.toContain("Ativa");
+    // Nome obrigatório com asterisco e a legenda, como nos outros diálogos (16/12/2026).
+    expect(document.querySelector('label[for="departamento-nome"]')!.textContent).toBe("Nome *");
+    expect(document.querySelector(".p-dialog")!.textContent).toContain("Campos com * são obrigatórios.");
+    digitar("#departamento-nome", "Casais");
+    await flushPromises();
+    clicar("turma-dialogo-salvar");
+    await flushPromises();
+    expect(criarDepartamento).toHaveBeenCalledWith({ Nome: "Casais", Tipo: "EBD", Ativo: true });
+
+    await acionarNoMenu(wrapper, "Editar");
+    expect(document.querySelector("#depAtivo")).toBeNull();
+    expect(document.querySelector('label[for="departamento-nome"]')!.textContent).toBe("Nome *");
+    expect(document.querySelector(".p-dialog")!.textContent).toContain("Campos com * são obrigatórios.");
+    wrapper.unmount();
+  });
+
+  it("Editar a turma inativa mantém a situação e não pede confirmação", async () => {
+    vi.mocked(atualizarDepartamento).mockResolvedValue(undefined as never);
+    const wrapper = await montar("/departamentos?situacao=inativas");
+
+    await acionarNoMenu(wrapper, "Editar");
+    digitar("#departamento-nome", "Adultos 2027");
+    await flushPromises();
+    clicar("turma-dialogo-salvar");
+    await flushPromises();
+
+    expect(requererConfirmacao).not.toHaveBeenCalled();
+    expect(atualizarDepartamento).toHaveBeenCalledWith(8, { Nome: "Adultos 2027", Tipo: "EBD", Ativo: false });
     wrapper.unmount();
   });
 
@@ -176,7 +236,7 @@ describe("PaginaDepartamentosLista — filtro, edição e inativação (CSU17)",
     vi.mocked(atualizarDepartamento).mockResolvedValue(undefined as never);
     const wrapper = await montar();
 
-    await wrapper.get('[data-testid="turma-alternar-ativo"]').trigger("click");
+    await acionarNoMenu(wrapper, "Inativar turma");
 
     expect(requererConfirmacao).toHaveBeenCalledTimes(1);
     const opcoes = requererConfirmacao.mock.calls[0]![0];
@@ -219,10 +279,136 @@ describe("PaginaDepartamentosLista — situação na URL (quarto grupo)", () => 
     const filtro = wrapper.findComponent(SelectButton);
     expect(filtro.props("modelValue")).toBe("inativas");
 
-    await wrapper.get('input[placeholder="Buscar por nome ou tipo..."]').setValue("Jovens");
+    await wrapper.get('input[placeholder="Buscar turma pelo nome"]').setValue("Jovens");
     await filtro.vm.$emit("update:modelValue", "todas");
     await flushPromises();
     expect(roteadorAtual.currentRoute.value.query).toEqual({ situacao: "todas" });
+    wrapper.unmount();
+  });
+});
+
+// Revisão de usabilidade (13/12/2026), TE1 a TE3: a turma abre pelo nome e pelo botão
+// "Abrir turma" no computador e no celular, Inativar fica no ⋮, por último e em vermelho,
+// sem coluna Tipo e com a situação no feminino.
+describe("PaginaDepartamentosLista — abrir turma e ações (TE1 a TE3)", () => {
+  function definirTela(compacta: boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: compacta, media: query, onchange: null,
+        addListener: vi.fn(), removeListener: vi.fn(),
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+      })),
+    });
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    requererConfirmacao.mockReset();
+  });
+
+  afterEach(() => definirTela(false));
+
+  it("computador: título sem Departamentos, colunas Turma, Situação e Ações, nome como link", async () => {
+    definirTela(false);
+    const wrapper = await montar();
+
+    expect(wrapper.find(".page-header-titulo").text()).toBe("Turmas EBD");
+    expect(wrapper.find(".page-header-subtitulo").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Departamentos");
+    expect(wrapper.findAll("thead th").map((th) => th.text())).toEqual(["Turma", "Situação", "Ações"]);
+    expect(wrapper.find("tbody").text()).toContain("Ativa");
+
+    const link = wrapper.get('[data-testid="turma-nome-link"]');
+    expect(link.attributes("href")).toBe("/departamentos/7");
+
+    await wrapper.get('[data-testid="turma-abrir"]').trigger("click");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.path).toBe("/departamentos/7");
+    wrapper.unmount();
+  });
+
+  // Testes manuais e decisão do autor de 14/12/2026: sem os atalhos Alunos, Matérias, Aulas
+  // e Atribuições (iam para a mesma página do "Abrir turma"). Na gestão, no computador igual
+  // ao celular: Abrir turma e o ⋮ com Editar e Inativar turma (Ativar turma na inativa).
+  it("computador: Abrir turma e o ⋮ com Editar e Inativar turma em vermelho, sem os atalhos", async () => {
+    definirTela(false);
+    const wrapper = await montar("/departamentos?situacao=todas");
+
+    const [inativa, ativa] = wrapper.findAll("tbody tr");
+    for (const linha of [inativa!, ativa!]) {
+      expect(linha.find('[data-testid="turma-abrir"]').exists()).toBe(true);
+      expect(linha.find('[data-testid="turma-editar"]').exists()).toBe(false);
+      expect(linha.find('[data-testid="turma-alternar-ativo"]').exists()).toBe(false);
+      expect(linha.find('[data-testid="menu-acoes"]').exists()).toBe(true);
+    }
+
+    await ativa!.get('[data-testid="menu-acoes"]').trigger("click");
+    await flushPromises();
+    const itens = Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item"));
+    expect(itens.map((el) => el.textContent?.trim())).toEqual(["Editar", "Inativar turma"]);
+    expect(itens[1]!.classList).toContain("menu-item-perigo");
+    for (const atalho of ["Alunos", "Matérias", "Aulas", "Atribuições"]) {
+      expect(document.body.textContent).not.toContain(atalho);
+    }
+    wrapper.unmount();
+    document.body.innerHTML = "";
+
+    const outra = await montar("/departamentos?situacao=inativas");
+    await outra.get('[data-testid="menu-acoes"]').trigger("click");
+    await flushPromises();
+    const itensInativa = Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item"));
+    expect(itensInativa.map((el) => el.textContent?.trim())).toEqual(["Editar", "Ativar turma"]);
+    expect(itensInativa[1]!.classList).not.toContain("menu-item-perigo");
+    outra.unmount();
+  });
+
+  it("celular: cartões com Abrir turma, etiqueta só na Inativa e Editar no ⋮", async () => {
+    definirTela(true);
+    const wrapper = await montar("/departamentos?situacao=todas");
+
+    expect(wrapper.find("table").exists()).toBe(false);
+    const cartoes = wrapper.findAll('[data-testid="turma-cartao"]');
+    expect(cartoes.map((c) => c.find(".cartao-item-titulo").text())).toEqual(["Adultos", "Jovens"]);
+    expect(cartoes[0]!.text()).toContain("Inativa");
+    expect(cartoes[1]!.text()).not.toContain("Ativa");
+
+    await cartoes[1]!.get('[data-testid="turma-abrir"]').trigger("click");
+    await flushPromises();
+    expect(roteadorAtual.currentRoute.value.path).toBe("/departamentos/7");
+    wrapper.unmount();
+  });
+
+  it("celular: o ⋮ começa por Editar, que abre o diálogo Editar turma", async () => {
+    definirTela(true);
+    const wrapper = await montar();
+
+    await wrapper.get('[data-testid="menu-acoes"]').trigger("click");
+    await flushPromises();
+    const rotulos = Array.from(document.querySelectorAll(".p-menu-item")).map((el) => el.textContent?.trim());
+    expect(rotulos[0]).toBe("Editar");
+    expect(rotulos[rotulos.length - 1]).toBe("Inativar turma");
+
+    itemDoMenu("Editar")!.querySelector<HTMLElement>(".p-menu-item-link")!.click();
+    await flushPromises();
+    expect(document.querySelector(".p-dialog-title")!.textContent).toBe("Editar turma");
+    wrapper.unmount();
+  });
+
+  it("Nova turma: diálogo com o título Nova turma, e a busca não procura pelo tipo", async () => {
+    definirTela(false);
+    const wrapper = await montar();
+
+    await wrapper.get('[data-testid="turma-nova"]').trigger("click");
+    await flushPromises();
+    expect(document.querySelector(".p-dialog-title")!.textContent).toBe("Nova turma");
+    clicar("turma-dialogo-cancelar");
+    await flushPromises();
+
+    await wrapper.get('input[placeholder="Buscar turma pelo nome"]').setValue("ebd");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Nenhuma turma encontrada");
     wrapper.unmount();
   });
 });

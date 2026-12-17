@@ -25,8 +25,9 @@ import { listarHistoricoPresencasDaPessoa } from "../../../aplicacao/servicos/pr
 // matrícula ativa) — e, dentro da Página da Turma, inativar avisa o cabeçalho para
 // recontar os alunos ativos (`turmaRecarregarResumo`). Entrega G: a aba abre com as
 // matrículas ativas; o filtro (busca por nome e situação) é só no cliente.
+const tela = vi.hoisted(() => ({ compacta: true }));
 vi.mock("../../../aplicacao/composables/usarTelaCompacta", () => ({
-  usarTelaCompacta: () => ref(true),
+  usarTelaCompacta: () => ref(tela.compacta),
 }));
 
 const requireConfirmacao = vi.fn<(opcoes: OpcoesConfirmacao) => void>();
@@ -40,9 +41,9 @@ vi.mock("../../../aplicacao/servicos/departamentosServico", () => ({
 
 vi.mock("../../../aplicacao/servicos/matriculasServico", () => ({
   listarAlunosDaTurma: vi.fn(async () => [
-    { matriculaId: 1, pessoaId: 10, nome: "Bia", statusPessoa: "Ativo", matriculaAtiva: true, dataMatricula: "" },
-    { matriculaId: 2, pessoaId: 11, nome: "Ana", statusPessoa: "Ativo", matriculaAtiva: true, dataMatricula: "" },
-    { matriculaId: 3, pessoaId: 12, nome: "Caio", statusPessoa: "Inativo", matriculaAtiva: false, dataMatricula: "" },
+    { matriculaId: 1, pessoaId: 10, nome: "Bia", statusPessoa: "Ativo", matriculaAtiva: true, dataMatricula: "", dataSaida: null },
+    { matriculaId: 2, pessoaId: 11, nome: "Ana", statusPessoa: "Ativo", matriculaAtiva: true, dataMatricula: "", dataSaida: null },
+    { matriculaId: 3, pessoaId: 12, nome: "Caio", statusPessoa: "Inativo", matriculaAtiva: false, dataMatricula: "", dataSaida: "2026-06-01T12:00:00Z" },
   ]),
   listarPessoasDisponiveisDaTurma: vi.fn(async () => []),
   matricular: vi.fn(async () => undefined),
@@ -171,32 +172,34 @@ describe("PaginaMatriculasTurma — cartões no celular (6.4-C)", () => {
     const cartoes = wrapper.findAll('[data-testid="aluno-cartao"]');
     expect(cartoes.map((c) => c.find(".cartao-item-titulo").text())).toEqual(["Ana", "Bia", "Caio"]);
     expect(cartoes[0]!.find('[data-testid="aluno-responsaveis"]').exists()).toBe(true);
-    expect(cartoes[0]!.text()).toContain("Matrícula ativa");
-    expect(cartoes[2]!.text()).toContain("Matrícula inativa");
-    expect(cartoes[2]!.text()).toContain("Pessoa: Inativo");
+    // Revisão de usabilidade (13/12/2026): etiqueta só para o que foge do normal.
+    expect(cartoes[0]!.find(".cartao-item-chips").exists()).toBe(false);
+    // Testes manuais das telas 4 e 5 (16/12/2026): etiqueta "Inativa" e a data de saída.
+    expect(cartoes[2]!.get(".cartao-item-chips").text()).toContain("Inativa");
+    expect(cartoes[2]!.get('[data-testid="aluno-saida"]').text()).toBe("Saiu em 01/06/2026");
+    expect(cartoes[0]!.find('[data-testid="aluno-saida"]').exists()).toBe(false);
+    expect(cartoes[2]!.text()).toContain("Pessoa inativa");
     // O ⋮ aparece em todo cartão: o histórico vale também para a matrícula inativa
     // (7.3); "Inativar matrícula" continua só na ativa (conferido no caso abaixo).
     expect(cartoes[0]!.find('[data-testid="menu-acoes"]').exists()).toBe(true);
-    expect(cartoes[2]!.find('[data-testid="menu-acoes"]').exists()).toBe(true);
+    // Matrícula inativa: só o histórico, como botão direto com o rótulo curto "Histórico" e o
+    // nome acessível inteiro (testes manuais de 16/12/2026).
+    expect(cartoes[2]!.find('[data-testid="menu-acoes"]').exists()).toBe(false);
+    const historico = cartoes[2]!.get('[data-testid="aluno-historico"]');
+    expect(historico.text()).toBe("Histórico");
+    expect(historico.attributes("aria-label")).toBe("Histórico de presenças");
     expect(wrapper.find(".p-datatable").exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it("Histórico de presenças pelo ⋮ abre o diálogo e carrega pela pessoa do aluno (CSU14)", async () => {
+  it("Histórico de presenças pelo botão abre o diálogo e carrega pela pessoa do aluno (CSU14)", async () => {
     const { wrapper } = await montar();
     await filtrarMatriculas(wrapper, "todas");
 
-    // Matrícula inativa (Caio): só o histórico no ⋮, sem "Inativar matrícula".
-    await wrapper.findAll('[data-testid="aluno-cartao"]')[2]!.get('[data-testid="menu-acoes"]').trigger("click");
-    await flushPromises();
-    const itens = Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item-link, .p-menuitem-link"))
-      .map((el) => el.textContent?.trim() ?? "");
-    expect(itens).toContain("Histórico de presenças");
-    expect(itens).not.toContain("Inativar matrícula");
-
-    Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item-link, .p-menuitem-link"))
-      .find((el) => el.textContent?.includes("Histórico de presenças"))!
-      .click();
+    // Matrícula inativa (Caio): só o histórico, sem "Inativar matrícula", como botão direto.
+    const caio = wrapper.findAll('[data-testid="aluno-cartao"]')[2]!;
+    expect(caio.text()).not.toContain("Inativar matrícula");
+    await caio.get('[data-testid="aluno-historico"]').trigger("click");
     await flushPromises();
 
     expect(listarHistoricoPresencasDaPessoa).toHaveBeenCalledWith(12);
@@ -416,7 +419,7 @@ describe("PaginaMatriculasTurma — data de entrada (RF27)", () => {
 
   it("Corrigir data de entrada pelo ⋮: aviso das aulas, envio do dia e listas recarregadas; recusa da API no diálogo", async () => {
     vi.mocked(listarAlunosDaTurma).mockResolvedValueOnce([
-      { matriculaId: 2, pessoaId: 11, nome: "Ana", statusPessoa: "Ativo", matriculaAtiva: true, dataMatricula: new Date().toISOString() },
+      { matriculaId: 2, pessoaId: 11, nome: "Ana", statusPessoa: "Ativo", matriculaAtiva: true, dataMatricula: new Date().toISOString(), dataSaida: null },
     ]);
     const { wrapper } = await montar();
 
@@ -466,6 +469,86 @@ describe("PaginaMatriculasTurma — data de entrada (RF27)", () => {
     expect(matricular).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-testid="matricula-dialogo-salvar"]')).toBeNull();
     expect(wrapper.text()).toContain("A operação foi gravada, mas não foi possível atualizar a lista. Use Recarregar.");
+    wrapper.unmount();
+  });
+});
+
+// Revisão de usabilidade (13/12/2026), AL2 e desenho 6.1: no computador, "Responsáveis"
+// com rótulo e o ⋮ com Histórico, Corrigir data de entrada e Inativar matrícula por
+// último, em vermelho. Saem as colunas "Status da Pessoa" e "Matrícula ativa".
+describe("PaginaMatriculasTurma — tabela no computador", () => {
+  beforeAll(() => {
+    tela.compacta = false;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  });
+  afterAll(() => {
+    tela.compacta = true;
+  });
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  const cabecalhos = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll("thead th").map((th) => th.text().trim());
+
+  it("colunas Aluno, Entrada e Ações, com a situação da matrícula só fora do filtro Ativas", async () => {
+    const { wrapper } = await montar();
+    expect(cabecalhos(wrapper)).toEqual(["Aluno", "Entrada", "Ações"]);
+
+    await filtrarMatriculas(wrapper, "todas");
+    expect(cabecalhos(wrapper)).toEqual(["Aluno", "Entrada", "Situação da matrícula", "Ações"]);
+    const linhaCaio = wrapper.findAll("tbody tr").find((tr) => tr.text().includes("Caio"))!;
+    expect(linhaCaio.text()).toContain("Pessoa inativa");
+    expect(linhaCaio.text()).toContain("Inativa");
+    // Testes manuais das telas 4 e 5 (16/12/2026): abaixo da etiqueta, a data de saída, na
+    // mesma coluna (sem coluna Saída). A matrícula ativa não tem data.
+    const situacaoCaio = linhaCaio.get(".aluno-situacao");
+    expect(situacaoCaio.text()).toContain("Inativa");
+    expect(situacaoCaio.get('[data-testid="aluno-saida"]').text()).toBe("Saiu em 01/06/2026");
+    const linhaAna = wrapper.findAll("tbody tr").find((tr) => tr.text().includes("Ana"))!;
+    expect(linhaAna.find('[data-testid="aluno-saida"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("Responsáveis com rótulo e o ⋮ com Inativar matrícula por último, em vermelho", async () => {
+    const { wrapper } = await montar();
+    const linha = wrapper.findAll("tbody tr")[0]!;
+    expect(linha.get('[data-testid="aluno-responsaveis"]').text()).toContain("Responsáveis");
+
+    await linha.get('[data-testid="menu-acoes"]').trigger("click");
+    await flushPromises();
+    const itens = Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item"));
+    expect(itens.map((el) => el.textContent?.trim())).toEqual([
+      "Histórico de presenças",
+      "Corrigir data de entrada",
+      "Inativar matrícula",
+    ]);
+    expect(itens[2]!.classList.contains("menu-item-perigo")).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+
+// Revisão de usabilidade (13/12/2026), R2-MT1 e decisão G: o exemplo da observação não sugere
+// matricular visitante, e o obrigatório tem asterisco com a legenda.
+describe("PaginaMatriculasTurma — diálogo Matricular", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("legenda, Pessoa com asterisco e o exemplo novo da observação", async () => {
+    const { wrapper } = await montar();
+    await wrapper.find('button[aria-label="Matricular"]').trigger("click");
+    await flushPromises();
+    expect(document.querySelector('[data-testid="legenda-obrigatorio"]')).not.toBeNull();
+    expect(document.querySelector("#matricula-pessoa-rotulo")!.textContent).toBe("Pessoa *");
+    expect(document.querySelector<HTMLInputElement>("#matricula-observacao")!.placeholder).toBe(
+      "Ex.: veio da turma de Jovens",
+    );
     wrapper.unmount();
   });
 });

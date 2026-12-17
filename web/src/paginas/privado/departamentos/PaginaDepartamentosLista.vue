@@ -16,6 +16,10 @@ import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import FieldError from "../../../components/ui/FieldError.vue";
+import LegendaObrigatorio from "../../../components/ui/LegendaObrigatorio.vue";
+import CartaoItem from "../../../components/ui/CartaoItem.vue";
+import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
+import { usarTelaCompacta } from "../../../aplicacao/composables/usarTelaCompacta";
 
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 import { usarFormularioDialogo } from "../../../aplicacao/composables/usarFormularioDialogo";
@@ -28,8 +32,7 @@ import Column from "primevue/column";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
-import Checkbox from "primevue/checkbox";
-import Menu from "primevue/menu";
+import type { MenuItem } from "primevue/menuitem";
 import SelectButton from "primevue/selectbutton";
 import Tag from "primevue/tag";
 
@@ -59,9 +62,12 @@ const podeGerenciarTurma = computed(() => {
   );
 });
 
+const compacta = usarTelaCompacta();
+
 const departamentos = ref<DepartamentoVM[]>([]);
 const dialogAberto = ref(false);
 const editandoId = ref<number | null>(null);
+const tituloDialogo = computed(() => (editandoId.value === null ? "Nova turma" : "Editar turma"));
 
 const filtroStatus = ref<"ativas" | "inativas" | "todas">("ativas");
 const busca = ref("");
@@ -74,20 +80,16 @@ usarFiltrosNaUrl({
 const departamentosFiltrados = computed(() => {
   const termo = busca.value.trim().toLowerCase();
 
+  // Os cartões do celular saem na mesma ordem da tabela (por nome).
   return departamentos.value.filter((d) => {
     const bateStatus =
       filtroStatus.value === "todas" ||
       (filtroStatus.value === "ativas" ? d.ativo : !d.ativo);
 
-    const bateBusca =
-      !termo ||
-      d.nome.toLowerCase().includes(termo) ||
-      String(d.tipo ?? "")
-        .toLowerCase()
-        .includes(termo);
+    const bateBusca = !termo || d.nome.toLowerCase().includes(termo);
 
     return bateStatus && bateBusca;
-  });
+  }).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 });
 
 const formulario = reactive({
@@ -99,67 +101,32 @@ const formulario = reactive({
 limparAoFechar(dialogAberto);
 limparAoAlterar(formulario);
 
-const menuAcoes = ref();
-const turmaMenuSelecionada = ref<DepartamentoVM | null>(null);
-
-// Etapa 6.4 (RF20): "Abrir turma" leva à Página da Turma; os quatro itens seguintes
-// abrem a mesma página já na aba correspondente (URLs preservadas). Atribuições
-// só para a gestão (CSU18, RNF 21.1).
-const itensMenu = computed(() => [
-  {
-    label: "Abrir turma",
-    icon: "pi pi-arrow-right",
-    command: () =>
-      turmaMenuSelecionada.value && abrirTurma(turmaMenuSelecionada.value),
-  },
-  { separator: true },
-  {
-    label: "Alunos",
-    icon: "pi pi-users",
-    command: () =>
-      turmaMenuSelecionada.value && abrirMatriculas(turmaMenuSelecionada.value),
-  },
-  {
-    label: "Matérias",
-    icon: "pi pi-book",
-    command: () =>
-      turmaMenuSelecionada.value && abrirMaterias(turmaMenuSelecionada.value),
-  },
-  {
-    label: "Aulas",
-    icon: "pi pi-calendar",
-    command: () =>
-      turmaMenuSelecionada.value && abrirAulas(turmaMenuSelecionada.value),
-  },
-  {
-    label: "Atribuições",
-    icon: "pi pi-id-card",
-    visible: autenticacao.isAdministrativo,
-    command: () =>
-      turmaMenuSelecionada.value &&
-      abrirAtribuicoes(turmaMenuSelecionada.value),
-  },
-]);
-
-function abrirMenu(event: Event, dep: DepartamentoVM) {
-  turmaMenuSelecionada.value = dep;
-  menuAcoes.value.toggle(event);
+// Revisão de usabilidade (13/12/2026, TE1) e testes manuais de 14/12/2026: Alunos, Matérias,
+// Aulas e Atribuições saíram do ⋮ (levavam à mesma Página da Turma do "Abrir turma"). Fica
+// Editar e Inativar (ou Ativar), este por último e em vermelho, no ⋮ no computador e no
+// celular (decisão do autor de 14/12/2026). Sem gestão, a linha fica só com "Abrir turma".
+function itensDaTurma(dep: DepartamentoVM): MenuItem[] {
+  return [
+    {
+      label: "Editar",
+      icon: "pi pi-pencil",
+      visible: podeGerenciarTurma.value,
+      testid: "turma-editar",
+      command: () => abrirEdicao(dep),
+    },
+    {
+      label: dep.ativo ? "Inativar turma" : "Ativar turma",
+      icon: dep.ativo ? "pi pi-ban" : "pi pi-check",
+      class: dep.ativo ? "menu-item-perigo" : undefined,
+      visible: podeGerenciarTurma.value,
+      testid: "turma-alternar-ativo",
+      command: () => confirmarAlternarAtivo(dep),
+    },
+  ];
 }
 
 function abrirTurma(dep: DepartamentoVM) {
   void router.push(`/departamentos/${dep.id}`);
-}
-function abrirMatriculas(dep: DepartamentoVM) {
-  void router.push(`/departamentos/${dep.id}/matriculas`);
-}
-function abrirMaterias(dep: DepartamentoVM) {
-  void router.push(`/departamentos/${dep.id}/materias`);
-}
-function abrirAulas(dep: DepartamentoVM) {
-  void router.push(`/departamentos/${dep.id}/aulas`);
-}
-function abrirAtribuicoes(dep: DepartamentoVM) {
-  void router.push(`/departamentos/${dep.id}/atribuicoes`);
 }
 
 function limparFormulario() {
@@ -189,17 +156,20 @@ function abrirEdicao(dep: DepartamentoVM) {
 async function carregarLista() {
   await run(async () => {
     departamentos.value = await listarDepartamentos();
-  }, "Não foi possível carregar os departamentos.");
+  }, "Não foi possível carregar as turmas.");
 }
 
 function validarFormulario(): boolean {
   limparErrosDoDialogo();
   if (!formulario.nome.trim()) {
-    errosLocais.Nome = "Informe o nome do departamento/turma.";
+    errosLocais.Nome = "Informe o nome da turma.";
   }
   return semErrosLocais();
 }
 
+// Testes manuais das telas 8 a 11 (16/12/2026): a situação fica num lugar só, a ação
+// "Inativar turma" ou "Ativar turma" do ⋮. O diálogo não tem a caixa "Ativa": a turma nova
+// nasce ativa, e o Editar mantém a situação que a turma já tinha.
 async function salvar() {
   if (!validarFormulario()) return;
 
@@ -220,7 +190,7 @@ async function salvar() {
 
     dialogAberto.value = false;
     await carregarLista();
-  }, "Não foi possível salvar o departamento.");
+  }, "Não foi possível salvar a turma.");
 }
 
 function confirmarAlternarAtivo(dep: DepartamentoVM) {
@@ -262,15 +232,12 @@ onMounted(carregarLista);
 
 <template>
   <div class="page-container">
-    <PageHeader
-      titulo="Turmas EBD (Departamentos)"
-      subtitulo="Cadastro e organização das turmas da Escola Bíblica Dominical"
-    >
+    <PageHeader titulo="Turmas EBD">
       <template #acoes>
         <Button
           v-if="podeGerenciarTurma"
           data-testid="turma-nova"
-          label="Nova Turma"
+          label="Nova turma"
           icon="pi pi-plus"
           @click="abrirNovo"
         />
@@ -286,7 +253,7 @@ onMounted(carregarLista);
 
     <InlineMessage :texto="erro" tipo="erro" />
 
-    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+    <div class="filtros-turmas">
       <!-- Ajuste D5: mesmo tamanho e cor dos rótulos de filtro das outras telas. -->
       <span>Mostrar:</span>
       <SelectButton
@@ -298,73 +265,97 @@ onMounted(carregarLista);
         ]"
         optionLabel="label"
         optionValue="value"
+        :allowEmpty="false"
       />
 
       <InputText
         v-model="busca"
-        placeholder="Buscar por nome ou tipo..."
-        style="min-width: 260px; margin-left: auto"
+        class="filtros-turmas-busca"
+        placeholder="Buscar turma pelo nome"
+        aria-label="Buscar turma pelo nome"
       />
     </div>
 
     <LoadingOverlay :loading="carregando" texto="Carregando turmas...">
+      <!-- Celular: cartões, com "Abrir turma" como botão principal (CSU17 FA1). -->
+      <div v-if="compacta" class="lista-cartoes" data-testid="turmas-cartoes">
+        <CartaoItem
+          v-for="dep in departamentosFiltrados"
+          :key="dep.id"
+          :titulo="dep.nome"
+          data-testid="turma-cartao"
+        >
+          <template v-if="!dep.ativo" #chips>
+            <Tag value="Inativa" severity="danger" />
+          </template>
+          <template #acoes>
+            <Button
+              label="Abrir turma"
+              icon="pi pi-arrow-right"
+              class="acao-principal"
+              data-testid="turma-abrir"
+              @click="abrirTurma(dep)"
+            />
+            <MenuAcoes
+              :itens="itensDaTurma(dep)"
+              :rotulo="`Mais ações da turma ${dep.nome}`"
+              :desabilitado="carregando"
+            />
+          </template>
+        </CartaoItem>
+
+        <p v-if="!carregando && departamentosFiltrados.length === 0" class="lista-vazia">
+          Nenhuma turma encontrada para os filtros aplicados.
+        </p>
+      </div>
+
+      <!-- Computador: tabela. -->
       <DataTable
+        v-else
         :value="departamentosFiltrados"
         paginator
+        :alwaysShowPaginator="false"
         :rows="10"
-        rowHover
         sortField="nome"
         :sortOrder="1"
         dataKey="id"
-        responsiveLayout="scroll"
       >
-        <Column field="nome" header="Nome da turma" sortable />
-
-        <Column field="tipo" header="Tipo" sortable style="width: 130px">
+        <Column field="nome" header="Turma" sortable>
           <template #body="{ data }">
-            <Tag :value="data.tipo || '-'" severity="secondary" />
+            <RouterLink
+              :to="`/departamentos/${data.id}`"
+              class="turma-nome-link"
+              data-testid="turma-nome-link"
+            >
+              {{ data.nome }}
+            </RouterLink>
           </template>
         </Column>
 
-        <Column header="Ativo" style="width: 120px">
+        <Column header="Situação" style="width: 130px">
           <template #body="{ data }">
             <Tag
               :severity="data.ativo ? 'success' : 'danger'"
-              :value="data.ativo ? 'Ativo' : 'Inativo'"
+              :value="data.ativo ? 'Ativa' : 'Inativa'"
             />
           </template>
         </Column>
 
-        <Column header="Ações" style="width: 160px">
+        <Column header="Ações" style="width: 220px">
           <template #body="{ data }">
-            <div style="display: flex; gap: 6px; align-items: center">
+            <div class="acoes-turma">
               <Button
-                v-if="podeGerenciarTurma"
-                icon="pi pi-pencil"
-                severity="secondary"
+                label="Abrir turma"
+                icon="pi pi-arrow-right"
                 size="small"
-                v-tooltip.top="'Editar'"
-                :disabled="carregando"
-                data-testid="turma-editar"
-                @click="abrirEdicao(data)"
+                data-testid="turma-abrir"
+                @click="abrirTurma(data)"
               />
-              <Button
-                v-if="podeGerenciarTurma"
-                :icon="data.ativo ? 'pi pi-ban' : 'pi pi-check'"
-                :severity="data.ativo ? 'danger' : 'success'"
-                size="small"
-                v-tooltip.top="data.ativo ? 'Desativar' : 'Ativar'"
-                :disabled="carregando"
-                data-testid="turma-alternar-ativo"
-                @click="confirmarAlternarAtivo(data)"
-              />
-              <Button
-                icon="pi pi-ellipsis-v"
-                severity="secondary"
-                size="small"
-                text
-                v-tooltip.top="'Mais opções'"
-                @click="abrirMenu($event, data)"
+              <MenuAcoes
+                pequeno
+                :itens="itensDaTurma(data)"
+                :rotulo="`Mais ações da turma ${data.nome}`"
+                :desabilitado="carregando"
               />
             </div>
           </template>
@@ -377,16 +368,13 @@ onMounted(carregarLista);
       </DataTable>
     </LoadingOverlay>
 
-    <!-- Menu popup de ações extras (fora do Dialog) -->
-    <Menu ref="menuAcoes" :model="itensMenu" :popup="true" />
-
     <Dialog
       v-model:visible="dialogAberto"
       modal
       :closable="!salvando"
-      :dismissableMask="!salvando"
-      header="Departamento / Turma"
-      style="width: 520px; max-width: 92vw"
+      :dismissableMask="false"
+      :header="tituloDialogo"
+      class="dialogo-p"
     >
       <div style="display: flex; flex-direction: column; gap: 10px">
         <InlineMessage
@@ -394,13 +382,16 @@ onMounted(carregarLista);
           tipo="erro"
           data-testid="turma-dialogo-erro"
         />
+        <!-- Testes manuais (16/12/2026): asterisco no obrigatório e a legenda, como nos outros
+             diálogos. -->
+        <LegendaObrigatorio />
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="departamento-nome">Nome</label>
+          <label for="departamento-nome">Nome *</label>
           <InputText
             id="departamento-nome"
             v-model="formulario.nome"
-            placeholder="Ex.: Adolescentes, Jovens, Adultos..."
+            placeholder="Ex.: Adolescentes, Jovens, Adultos"
             maxlength="100"
           />
           <FieldError
@@ -418,22 +409,8 @@ onMounted(carregarLista);
             maxlength="50"
           />
           <FieldError :texto="erroDoCampo('Tipo', 'tipo')" />
-          <small style="opacity: 0.7"
-            >Se deixar vazio, o tipo será EBD.</small
-          >
+          <small style="opacity: 0.7">Se deixar vazio, o tipo será EBD.</small>
         </div>
-
-        <div
-          style="display: flex; align-items: center; gap: 10px; margin-top: 4px"
-        >
-          <Checkbox
-            v-model="formulario.ativo"
-            :binary="true"
-            inputId="depAtivo"
-          />
-          <label for="depAtivo">Ativo</label>
-        </div>
-        <FieldError :texto="erroDoCampo('Ativo', 'ativo')" />
       </div>
 
       <template #footer>
@@ -455,3 +432,50 @@ onMounted(carregarLista);
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+.filtros-turmas {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filtros-turmas-busca {
+  min-width: 260px;
+  margin-left: auto;
+}
+
+.acoes-turma {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* Os botões da linha não encolhem: com a ação única como botão direto (ajuste de
+   14/12/2026), o "Editar" chegava a virar "Edi". */
+.acoes-turma > * {
+  flex-shrink: 0;
+}
+
+.turma-nome-link {
+  color: var(--ipb-verde, #234f32);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.turma-nome-link:hover,
+.turma-nome-link:focus-visible {
+  text-decoration: underline;
+}
+
+/* TE3: no celular a busca ocupa a largura toda, abaixo do filtro. */
+@media (max-width: 768px) {
+  .filtros-turmas-busca {
+    min-width: 0;
+    width: 100%;
+    margin-left: 0;
+  }
+}
+</style>

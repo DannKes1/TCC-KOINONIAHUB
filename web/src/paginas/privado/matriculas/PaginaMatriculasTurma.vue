@@ -7,6 +7,7 @@ import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import FieldError from "../../../components/ui/FieldError.vue";
+import LegendaObrigatorio from "../../../components/ui/LegendaObrigatorio.vue";
 import CartaoItem from "../../../components/ui/CartaoItem.vue";
 import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
 // Corretiva da 7.3 (CSU14, RNF 34.3): o Professor consulta o histórico de presenças do
@@ -141,15 +142,21 @@ const {
   mostrarMais,
 } = usarMostrarMais(alunosOrdenados, 10);
 
-// Ações secundárias do cartão (celular). O histórico vale também para matrícula
-// inativa (as presenças ficam preservadas, RF29); inativar, só para a ativa. O verbo
-// da tela é o do RF29 ("Inativar matrícula"): a rota continua DELETE, que só registra
-// a data de saída.
+// Ações secundárias do aluno, no ⋮ do cartão e da linha da tabela (revisão de
+// usabilidade de 13/12/2026: antes eram quatro botões só com ícone no computador). O
+// histórico vale também para matrícula inativa (as presenças ficam preservadas, RF29);
+// inativar, só para a ativa, por último e em vermelho. O verbo da tela é o do RF29
+// ("Inativar matrícula"): a rota continua DELETE, que só registra a data de saída.
+// Testes manuais das telas 6 e 7 (16/12/2026): na matrícula inativa sobra só o histórico, que
+// vira botão direto com o rótulo curto "Histórico" (o leitor de tela ouve "Histórico de
+// presenças"). Com o rótulo inteiro, a tabela rolava para o lado a 1366 px (15/12/2026).
 function itensAcoes(aluno: AlunoDaClasseVM): MenuItem[] {
   return [
     {
       label: "Histórico de presenças",
+      rotuloCurto: "Histórico",
       icon: "pi pi-calendar",
+      testid: "aluno-historico",
       command: () => abrirHistorico(aluno),
     },
     {
@@ -158,16 +165,24 @@ function itensAcoes(aluno: AlunoDaClasseVM): MenuItem[] {
       visible: ehGestao.value && aluno.matriculaAtiva,
       command: () => abrirCorrecao(aluno),
     },
+    { separator: true, visible: aluno.matriculaAtiva },
     {
       label: "Inativar matrícula",
       icon: "pi pi-user-minus",
+      class: "menu-item-perigo",
       visible: aluno.matriculaAtiva,
       command: () => confirmarRemover(aluno),
     },
   ];
 }
 
-// Dia da entrada, para a coluna e o cartão.
+// Etiqueta da pessoa só quando ela não estiver ativa (antes "Status da Pessoa: Ativo"
+// em todas as linhas).
+function pessoaInativa(aluno: AlunoDaClasseVM) {
+  return Boolean(aluno.statusPessoa) && aluno.statusPessoa !== "Ativo";
+}
+
+// Dia da entrada e da saída, para a coluna e o cartão.
 function formatarDia(iso: string) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "-" : d.toLocaleDateString("pt-BR");
@@ -446,17 +461,20 @@ onMounted(carregarTudo);
           :titulo="aluno.nome"
           data-testid="aluno-cartao"
         >
-          <template #meta>Entrada em {{ formatarDia(aluno.dataMatricula) }}</template>
-          <template #chips>
-            <Tag
-              :value="aluno.matriculaAtiva ? 'Matrícula ativa' : 'Matrícula inativa'"
-              :severity="aluno.matriculaAtiva ? 'success' : 'secondary'"
-            />
-            <Tag
-              v-if="aluno.statusPessoa && aluno.statusPessoa !== 'Ativo'"
-              :value="`Pessoa: ${aluno.statusPessoa}`"
-              severity="warn"
-            />
+          <!-- Testes manuais das telas 4 e 5 (16/12/2026): na matrícula inativa, a data de
+               saída logo abaixo da entrada. -->
+          <template #meta>
+            <span>Entrada em {{ formatarDia(aluno.dataMatricula) }}</span>
+            <span
+              v-if="!aluno.matriculaAtiva && aluno.dataSaida"
+              class="aluno-saida"
+              data-testid="aluno-saida"
+            >Saiu em {{ formatarDia(aluno.dataSaida) }}</span>
+          </template>
+          <!-- Etiquetas só para o que foge do normal (matrícula ou pessoa inativa). -->
+          <template v-if="!aluno.matriculaAtiva || pessoaInativa(aluno)" #chips>
+            <Tag v-if="!aluno.matriculaAtiva" value="Inativa" severity="secondary" />
+            <Tag v-if="pessoaInativa(aluno)" value="Pessoa inativa" severity="warn" />
           </template>
           <template #acoes>
             <Button
@@ -492,71 +510,74 @@ onMounted(carregarTudo);
         />
       </div>
 
-      <!-- Desktop: tabela de sempre. -->
+      <!-- Computador: tabela com uma ação com rótulo e o resto no ⋮, como no cartão. -->
       <DataTable
         v-else
         :value="alunosFiltrados"
         paginator
+        :alwaysShowPaginator="false"
         :rows="10"
-        rowHover
         sortField="nome"
         :sortOrder="1"
         dataKey="matriculaId"
-        responsiveLayout="scroll"
       >
         <template #empty>
           <div style="padding: 14px; opacity: 0.7">{{ mensagemListaVazia }}</div>
         </template>
-        <Column field="nome" header="Aluno" sortable />
-        <Column field="statusPessoa" header="Status da Pessoa" />
+        <Column field="nome" header="Aluno" sortable style="min-width: 280px">
+          <template #body="{ data }">
+            <span class="aluno-nome">
+              {{ data.nome }}
+              <Tag v-if="pessoaInativa(data)" value="Pessoa inativa" severity="warn" />
+            </span>
+          </template>
+        </Column>
         <Column field="dataMatricula" header="Entrada" sortable style="width: 120px">
           <template #body="{ data }">
             <span data-testid="aluno-entrada">{{ formatarDia(data.dataMatricula) }}</span>
           </template>
         </Column>
 
-        <Column header="Matrícula ativa" style="width: 140px">
+        <Column
+          v-if="filtroMatricula !== 'ativas'"
+          header="Situação da matrícula"
+          style="width: 190px"
+        >
+          <!-- Testes manuais das telas 4 e 5 (16/12/2026): a etiqueta e, abaixo, em letra
+               menor, a data de saída da matrícula inativa, sem coluna nova. -->
           <template #body="{ data }">
-            {{ data.matriculaAtiva ? "Sim" : "Não" }}
+            <div class="aluno-situacao">
+              <Tag
+                :value="data.matriculaAtiva ? 'Ativa' : 'Inativa'"
+                :severity="data.matriculaAtiva ? 'success' : 'secondary'"
+              />
+              <span
+                v-if="!data.matriculaAtiva && data.dataSaida"
+                class="aluno-saida"
+                data-testid="aluno-saida"
+              >Saiu em {{ formatarDia(data.dataSaida) }}</span>
+            </div>
           </template>
         </Column>
 
-        <Column header="Ações" style="width: 250px">
+        <Column header="Ações" style="width: 320px">
           <template #body="{ data }">
-            <div style="display: flex; gap: 8px">
+            <div class="acoes-aluno">
               <Button
+                label="Responsáveis"
                 icon="pi pi-id-card"
-                severity="info"
+                severity="secondary"
+                outlined
+                size="small"
                 :disabled="carregando"
-                v-tooltip.top="'Ver responsáveis'"
                 data-testid="aluno-responsaveis"
                 @click="abrirResponsaveis(data)"
               />
-              <Button
-                icon="pi pi-calendar"
-                severity="secondary"
-                :disabled="carregando"
-                v-tooltip.top="'Histórico de presenças'"
-                data-testid="aluno-historico"
-                @click="abrirHistorico(data)"
-              />
-              <Button
-                v-if="ehGestao && data.matriculaAtiva"
-                icon="pi pi-calendar-plus"
-                severity="secondary"
-                :disabled="carregando"
-                v-tooltip.top="'Corrigir data de entrada'"
-                aria-label="Corrigir data de entrada"
-                data-testid="aluno-corrigir-entrada"
-                @click="abrirCorrecao(data)"
-              />
-              <Button
-                v-if="data.matriculaAtiva"
-                icon="pi pi-user-minus"
-                severity="danger"
-                :disabled="carregando"
-                v-tooltip.top="'Inativar matrícula'"
-                @click="confirmarRemover(data)"
+              <MenuAcoes
+                pequeno
+                :itens="itensAcoes(data)"
+                :rotulo="`Mais ações de ${data.nome}`"
+                :desabilitado="carregando"
               />
             </div>
           </template>
@@ -568,9 +589,9 @@ onMounted(carregarTudo);
       v-model:visible="dialogAberto"
       modal
       :closable="!salvando"
-      :dismissableMask="!salvando"
+      :dismissableMask="false"
       header="Matricular aluno"
-      style="width: 560px; max-width: 92vw"
+      class="dialogo-m"
     >
       <div class="page-container">
         <InlineMessage
@@ -578,16 +599,17 @@ onMounted(carregarTudo);
           tipo="erro"
           data-testid="matricula-dialogo-erro"
         />
+        <LegendaObrigatorio />
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label id="matricula-pessoa-rotulo" for="matricula-pessoa">Pessoa</label>
+          <label id="matricula-pessoa-rotulo" for="matricula-pessoa">Pessoa *</label>
           <Dropdown
             v-model="form.pessoaId"
             :options="pessoas"
             optionLabel="nome"
             optionValue="id"
             filter
-            placeholder="Selecione uma pessoa..."
+            placeholder="Selecione uma pessoa"
             labelId="matricula-pessoa"
             ariaLabelledby="matricula-pessoa-rotulo"
           />
@@ -598,7 +620,7 @@ onMounted(carregarTudo);
         </div>
 
         <div v-if="ehGestao" style="display: flex; flex-direction: column; gap: 6px">
-          <label for="matricula-data-entrada">Data de entrada (opcional)</label>
+          <label for="matricula-data-entrada">Data de entrada</label>
           <Calendar
             v-model="form.dataEntrada"
             inputId="matricula-data-entrada"
@@ -619,11 +641,11 @@ onMounted(carregarTudo);
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="matricula-observacao">Observação (opcional)</label>
+          <label for="matricula-observacao">Observação</label>
           <InputText
             id="matricula-observacao"
             v-model="form.observacao"
-            placeholder="Ex.: Transferido, visitante, etc."
+            placeholder="Ex.: veio da turma de Jovens"
             maxlength="500"
           />
           <FieldError :texto="erroDoCampo('Observacao', 'observacao')" />
@@ -652,9 +674,9 @@ onMounted(carregarTudo);
       v-model:visible="dialogCorrecaoAberto"
       modal
       :closable="!correcao.salvando.value"
-      :dismissableMask="!correcao.salvando.value"
+      :dismissableMask="false"
       header="Corrigir data de entrada"
-      style="width: 480px; max-width: 92vw"
+      class="dialogo-p"
     >
       <div class="page-container">
         <InlineMessage
@@ -715,7 +737,7 @@ onMounted(carregarTudo);
           ? `Responsáveis de ${alunoSelecionado.nome}`
           : 'Responsáveis'
       "
-      style="width: 640px; max-width: 96vw"
+      class="dialogo-m"
     >
       <InlineMessage :texto="erroResponsaveis" tipo="erro" />
 
@@ -822,6 +844,43 @@ onMounted(carregarTudo);
 </template>
 
 <style scoped>
+.aluno-nome {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.aluno-situacao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.aluno-saida {
+  color: var(--p-text-muted-color);
+  font-size: 0.85rem;
+}
+
+/* No cartão, "Saiu em" desce para a linha de baixo da entrada. */
+.cartao-item-meta .aluno-saida {
+  display: block;
+}
+
+.acoes-aluno {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* Os botões da linha não encolhem: com a ação única como botão direto (ajuste de
+   14/12/2026), o "Editar" chegava a virar "Edi". */
+.acoes-aluno > * {
+  flex-shrink: 0;
+}
+
 /* RNF 27.7: aviso de quantas aulas Em aberto passam a incluir o aluno. */
 .texto-ajuda {
   color: var(--p-text-muted-color);

@@ -193,6 +193,8 @@ export type AlunoDaClasseVM = {
   statusPessoa: string | null;
   matriculaAtiva: boolean;
   dataMatricula: string;
+  // Aditivo (16/12/2026): saída da matrícula inativa, para "Saiu em" na aba Alunos.
+  dataSaida: string | null;
 };
 
 export type MateriaVM = {

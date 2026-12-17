@@ -153,7 +153,7 @@ describe("PaginaAtribuicoesDepartamento — função em lista fechada (RF21)", (
     expect(wrapper.text()).toContain("Gestão de professores e auxiliares da turma");
     expect(wrapper.text()).not.toContain("líderes");
 
-    await wrapper.find("button[aria-label='Nova Atribuição']").trigger("click");
+    await wrapper.find("button[aria-label='Nova atribuição']").trigger("click");
     await flushPromises();
 
     conferirDropdownFechado(wrapper, "atribuicao-criacao-funcao", "Professor");
@@ -199,7 +199,7 @@ describe("PaginaAtribuicoesDepartamento — erro dentro do diálogo (Corretiva G
     vi.mocked(criarAtribuicao).mockRejectedValue(rejeicao(JA_TEM));
     const wrapper = await montar();
 
-    await wrapper.find("button[aria-label='Nova Atribuição']").trigger("click");
+    await wrapper.find("button[aria-label='Nova atribuição']").trigger("click");
     await flushPromises();
 
     // Sem pessoa: erro junto ao campo e a API não é chamada.
@@ -267,9 +267,20 @@ describe("PaginaAtribuicoesDepartamento — encerrar atribuição (CSU18 FA1)", 
     const wrapper = await montar();
 
     const linha = (nome: string) => wrapper.findAll("tbody tr").find((l) => l.text().includes(nome))!;
-    expect(linha("Rui Costa").get('[data-testid="atribuicao-encerrar"]').attributes("disabled")).toBeDefined();
+    // Revisão de usabilidade (13/12/2026): Encerrar fica no ⋮, em vermelho; a encerrada
+    // não tem o ⋮.
+    // Decisão do autor de 15/12/2026: ação de perigo fica no ⋮ mesmo sendo a única.
+    expect(linha("Rui Costa").find('[data-testid="atribuicao-encerrar"]').exists()).toBe(false);
+    expect(linha("Rui Costa").find('[data-testid="menu-acoes"]').exists()).toBe(false);
 
-    await linha("Paula Lima").get('[data-testid="atribuicao-encerrar"]').trigger("click");
+    expect(linha("Paula Lima").find('[data-testid="atribuicao-encerrar"]').exists()).toBe(false);
+    await linha("Paula Lima").get('[data-testid="menu-acoes"]').trigger("click");
+    await flushPromises();
+    const itens = Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item"));
+    expect(itens.map((el) => el.textContent?.trim())).toEqual(["Encerrar atribuição"]);
+    expect(itens[0]!.classList).toContain("menu-item-perigo");
+    itens[0]!.querySelector<HTMLElement>(".p-menu-item-link")!.click();
+    await flushPromises();
 
     expect(requererConfirmacao).toHaveBeenCalledTimes(1);
     const opcoes = requererConfirmacao.mock.calls[0]![0];
@@ -284,6 +295,137 @@ describe("PaginaAtribuicoesDepartamento — encerrar atribuição (CSU18 FA1)", 
     expect(encerrarAtribuicao).toHaveBeenCalledWith(1);
     expect(listarAtribuicoesPorDepartamento).toHaveBeenCalledTimes(2);
 
+    wrapper.unmount();
+  });
+});
+
+// Revisão de usabilidade (13/12/2026), AT1 e AT2: filtro na hora (sem Aplicar e Limpar),
+// busca só pelo nome, "Situação" com Ativas e Inativas, e cartões no celular.
+// Testes manuais da Tela 3 (15/12/2026), regra dos diálogos de Editar: Situação Inativa pelo
+// Editar encerra a atribuição, então pede a mesma confirmação do "Encerrar atribuição" do ⋮.
+describe("PaginaAtribuicoesDepartamento — Editar com Situação Inativa", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    requererConfirmacao.mockReset();
+    vi.mocked(atualizarAtribuicao).mockReset();
+    vi.mocked(atualizarAtribuicao).mockResolvedValue(undefined as never);
+  });
+
+  async function abrirEditar() {
+    const wrapper = await montar();
+    vi.mocked(obterAtribuicao).mockResolvedValueOnce(atribuicao(1, "Paula Lima", "Professor"));
+    await wrapper.find("tbody tr .pi-pencil").trigger("click");
+    await flushPromises();
+    return wrapper;
+  }
+
+  async function escolherInativaESalvar(wrapper: ReturnType<typeof mount>) {
+    const situacao = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "atribuicao-edicao-status");
+    situacao!.vm.$emit("update:modelValue", false);
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>('[data-testid="atribuicao-edicao-salvar"]')!.click();
+    await flushPromises();
+  }
+
+  it("Salvar pede a confirmação do Encerrar atribuição e grava ao aceitar", async () => {
+    const wrapper = await abrirEditar();
+    await escolherInativaESalvar(wrapper);
+
+    expect(requererConfirmacao).toHaveBeenCalledTimes(1);
+    const opcoes = requererConfirmacao.mock.calls[0]![0];
+    expect(opcoes.header).toBe("Encerrar atribuição");
+    expect(opcoes.message).toBe('Deseja encerrar a atribuição "Auxiliar" de "Paula Lima"?');
+    expect(opcoes.acceptLabel).toBe("Encerrar");
+    expect(atualizarAtribuicao).not.toHaveBeenCalled();
+
+    opcoes.accept();
+    await flushPromises();
+    expect(atualizarAtribuicao).toHaveBeenCalledWith(1, expect.objectContaining({ Ativo: false }));
+    wrapper.unmount();
+  });
+
+  it("Cancelar na confirmação não grava e o diálogo continua aberto", async () => {
+    const wrapper = await abrirEditar();
+    await escolherInativaESalvar(wrapper);
+
+    requererConfirmacao.mock.calls[0]![0].reject();
+    await flushPromises();
+    expect(atualizarAtribuicao).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="atribuicao-edicao-salvar"]')).not.toBeNull();
+    wrapper.unmount();
+  });
+
+  it("Salvar sem mudar a Situação não pergunta", async () => {
+    const wrapper = await abrirEditar();
+    document.querySelector<HTMLButtonElement>('[data-testid="atribuicao-edicao-salvar"]')!.click();
+    await flushPromises();
+
+    expect(requererConfirmacao).not.toHaveBeenCalled();
+    expect(atualizarAtribuicao).toHaveBeenCalledWith(1, expect.objectContaining({ Ativo: true }));
+    wrapper.unmount();
+  });
+});
+
+describe("PaginaAtribuicoesDepartamento — filtro imediato e cartões (AT1, AT2)", () => {
+  function definirTela(compacta: boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: () => ({ matches: compacta, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    });
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    vi.mocked(listarAtribuicoesPorDepartamento).mockClear();
+  });
+  afterEach(() => definirTela(false));
+
+  it("trocar a função recarrega na hora; não há Aplicar filtros nem Limpar; a busca é só pelo nome", async () => {
+    definirTela(false);
+    const wrapper = await montar();
+    expect(wrapper.find('[data-testid="atribuicoes-aplicar-filtros"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="atribuicoes-limpar-filtros"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("Situação");
+    expect(wrapper.text()).not.toContain("Status");
+
+    const funcao = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "atribuicao-filtro-funcao")!;
+    await funcao.vm.$emit("update:modelValue", "Professor");
+    await flushPromises();
+    expect(listarAtribuicoesPorDepartamento).toHaveBeenLastCalledWith(7, { funcao: "Professor", ativo: true });
+
+    const situacao = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "atribuicao-filtro-status")!;
+    expect((situacao.props("options") as Array<{ label: string }>).map((o) => o.label)).toEqual(["Ativas", "Inativas"]);
+
+    await wrapper.get("#atribuicao-filtro-busca").setValue("auxiliar");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Nenhuma atribuição encontrada");
+    wrapper.unmount();
+  });
+
+  it("celular: um cartão por pessoa, com a função, desde quando, Editar e o ⋮", async () => {
+    definirTela(true);
+    vi.mocked(listarAtribuicoesPorDepartamento).mockResolvedValueOnce([
+      atribuicao(1, "Paula Lima", "Professor"),
+      { ...atribuicao(4, "Rui Costa", "Professor"), ativo: false, dataFim: "2026-06-01T12:00:00Z" },
+      atribuicao(3, "Ana Souza", null),
+    ]);
+    const wrapper = await montar();
+
+    expect(wrapper.find("table").exists()).toBe(false);
+    const cartoes = wrapper.findAll('[data-testid="atribuicao-cartao"]');
+    expect(cartoes.map((c) => c.find(".cartao-item-titulo").text())).toEqual(["Ana Souza", "Paula Lima", "Rui Costa"]);
+    expect(cartoes[1]!.text()).toContain("Auxiliar");
+    expect(cartoes[1]!.text()).toContain("Desde 01/02/2026");
+    expect(cartoes[1]!.text()).not.toContain("Encerrada");
+    expect(cartoes[2]!.text()).toContain("Encerrada");
+    expect(cartoes[2]!.text()).toContain("até 01/06/2026");
+    expect(cartoes[0]!.find('[data-testid="atribuicao-aviso-conta"]').text()).toBe("Sem conta");
+    expect(cartoes[1]!.find('[data-testid="atribuicao-editar"]').text()).toContain("Editar");
+    // Encerrar fica no ⋮ (decisão do autor de 15/12/2026); a encerrada não tem ⋮.
+    expect(cartoes[1]!.find('[data-testid="menu-acoes"]').exists()).toBe(true);
+    expect(cartoes[1]!.find('[data-testid="atribuicao-encerrar"]').exists()).toBe(false);
+    expect(cartoes[2]!.find('[data-testid="menu-acoes"]').exists()).toBe(false);
     wrapper.unmount();
   });
 });

@@ -32,6 +32,7 @@ function normalizarAlunoDaClasse(bruto: any): AlunoDaClasseVM {
       bruto?.MatriculaAtiva ?? bruto?.matriculaAtiva ?? true,
     ),
     dataMatricula: String(bruto?.DataMatricula ?? bruto?.dataMatricula ?? ""),
+    dataSaida: (bruto?.DataSaida ?? bruto?.dataSaida ?? null) as string | null,
   };
 }
 

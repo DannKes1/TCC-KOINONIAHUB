@@ -7,6 +7,7 @@ import { ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import PaginaAulasTurma from "./PaginaAulasTurma.vue";
+import { listarMaterias } from "../../../aplicacao/servicos/materiasServico";
 import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
 import type { OpcoesConfirmacao } from "../../../aplicacao/servicos/notificacoes";
 import {
@@ -32,8 +33,9 @@ vi.mock("primevue/useconfirm", () => ({
   useConfirm: () => ({ require: requireConfirmacao, close: vi.fn() }),
 }));
 
+const sessao = vi.hoisted(() => ({ isAdmin: false }));
 vi.mock("../../../aplicacao/armazenamentos/autenticacaoStore", () => ({
-  usarAutenticacaoStore: () => ({ isAdmin: false }),
+  usarAutenticacaoStore: () => sessao,
 }));
 
 vi.mock("../../../aplicacao/servicos/departamentosServico", () => ({
@@ -192,7 +194,9 @@ describe("PaginaAulasTurma — Editar e Excluir aula Em aberto (RF45, 6.5)", () 
     expect(router.currentRoute.value.path).toBe("/aulas/4/presencas");
   });
 
-  it("Em aberto e Não realizada não mudam: 'Fazer chamada' e 'Ver chamada' abrem a chamada, e o ⋮ mantém 'Ver presenças registradas'", async () => {
+  // Decisão do autor de 16/12/2026: "Ver presenças registradas" só na Em aberto. A Não
+  // realizada nunca tem presenças (garantido pela API), e "Ver chamada" já mostra isso.
+  it("'Fazer chamada' e 'Ver chamada' abrem a chamada; só a Em aberto tem 'Ver presenças registradas', e a Não realizada fica sem ações a mais", async () => {
     vi.mocked(listarAulasPorDepartamento).mockResolvedValueOnce([
       aula(18, { tema: "Aberta" }),
       aula(9, { tema: "Sem aula", situacao: "NaoRealizada" }),
@@ -203,11 +207,36 @@ describe("PaginaAulasTurma — Editar e Excluir aula Em aberto (RF45, 6.5)", () 
     const botoes = wrapper.findAll('[data-testid="aula-chamada"]');
     expect(botoes.map((b) => b.text())).toEqual(["Fazer chamada", "Ver chamada"]);
     expect(rotulosDoMenu(wrapper, 0)).toContain("Ver presenças registradas");
-    expect(rotulosDoMenu(wrapper, 1)).toContain("Ver presenças registradas");
+    expect(rotulosDoMenu(wrapper, 1)).toEqual([]);
+    const naoRealizada = wrapper.findAll('[data-testid="aula-cartao"]')[1]!;
+    expect(naoRealizada.find('[data-testid="menu-acoes"]').exists()).toBe(false);
+    expect(naoRealizada.find('[data-testid="menu-acao-unica"]').exists()).toBe(false);
 
     await botoes[1]!.trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/aulas/9/chamada");
+  });
+
+  // Decisão do autor de 16/12/2026: "Reabrir aula" é a única ação que fica no ⋮ mesmo sozinha.
+  it("Admin: na Consolidada e na Não realizada, o ⋮ fica só com 'Reabrir aula', sem botão direto", async () => {
+    sessao.isAdmin = true;
+    try {
+      vi.mocked(listarAulasPorDepartamento).mockResolvedValueOnce([
+        aula(9, { tema: "Sem aula", situacao: "NaoRealizada" }),
+        aula(4, { tema: "Fechada", situacao: "Consolidada" }),
+      ] as never);
+      const { wrapper } = await montar();
+      wrapperAtual = wrapper;
+
+      for (const cartao of wrapper.findAll('[data-testid="aula-cartao"]')) {
+        expect(cartao.find('[data-testid="aula-reabrir"]').exists()).toBe(false);
+        expect(cartao.find('[data-testid="menu-acoes"]').exists()).toBe(true);
+      }
+      expect(rotulosDoMenu(wrapper, 0)).toEqual(["Reabrir aula"]);
+      expect(rotulosDoMenu(wrapper, 1)).toEqual(["Reabrir aula"]);
+    } finally {
+      sessao.isAdmin = false;
+    }
   });
 
   it("Desktop: na linha da aula Consolidada, 'Ver presenças' abre as presenças", async () => {
@@ -249,6 +278,20 @@ describe("PaginaAulasTurma — Editar e Excluir aula Em aberto (RF45, 6.5)", () 
     expect(consolidada).not.toContain("Editar aula");
     expect(consolidada).not.toContain("Excluir aula");
     expect(consolidada).not.toContain("Marcar como Não realizada");
+  });
+
+  // Decisão do autor de 14/12/2026: "Excluir aula" em vermelho no ⋮, como as outras ações
+  // destrutivas. As demais ações da aula continuam na cor comum.
+  it("no ⋮, só 'Excluir aula' fica em vermelho, e por último", async () => {
+    const { wrapper } = await montar();
+    wrapperAtual = wrapper;
+
+    await wrapper.findAll('[data-testid="aula-cartao"]')[0]!.get('[data-testid="menu-acoes"]').trigger("click");
+    await flushPromises();
+    const itens = Array.from(document.querySelectorAll<HTMLElement>(".p-menu-item"));
+    const emVermelho = itens.filter((el) => el.classList.contains("menu-item-perigo"));
+    expect(emVermelho.map((el) => el.textContent?.trim())).toEqual(["Excluir aula"]);
+    expect(itens[itens.length - 1]!.textContent?.trim()).toBe("Excluir aula");
   });
 
   it("Editar abre o diálogo preenchido e Salvar chama atualizarAula e reconta o cabeçalho (FA1)", async () => {
@@ -334,13 +377,14 @@ describe("PaginaAulasTurma — Editar e Excluir aula Em aberto (RF45, 6.5)", () 
     // Cada rótulo aponta para o seu campo, não só para algum campo.
     const alvoDe = (texto: string) =>
       document.getElementById(rotulos.find((r) => r.textContent!.trim() === texto)!.htmlFor);
-    expect(alvoDe("Data")?.closest(".p-datepicker")).not.toBeNull();
-    expect(alvoDe("Tema (opcional)")?.getAttribute("data-testid")).toBe("aula-tema");
-    expect(alvoDe("Conteúdo (opcional)")?.getAttribute("data-testid")).toBe("aula-conteudo");
+    // Revisão de usabilidade (13/12/2026), decisão G: asterisco nos obrigatórios, com a legenda.
+    expect(alvoDe("Data *")?.closest(".p-datepicker")).not.toBeNull();
+    expect(alvoDe("Tema")?.getAttribute("data-testid")).toBe("aula-tema");
+    expect(alvoDe("Conteúdo")?.getAttribute("data-testid")).toBe("aula-conteudo");
 
     for (const [testid, texto] of [
-      ["aula-materia", "Matéria"],
-      ["aula-professor", "Professor"],
+      ["aula-materia", "Matéria *"],
+      ["aula-professor", "Professor *"],
     ] as const) {
       const combobox = dialogo!.querySelector<HTMLElement>(`[data-testid="${testid}"] [role="combobox"]`);
       expect(combobox, `combobox de ${texto}`).not.toBeNull();
@@ -394,6 +438,10 @@ describe("PaginaAulasTurma — Editar e Excluir aula Em aberto (RF45, 6.5)", () 
     wrapperAtual = wrapper;
 
     await wrapper.get('[data-testid="aulas-nova"]').trigger("click");
+    await flushPromises();
+    // A data vem com hoje (decisão H): apagada, o campo pede a data.
+    wrapper.findAllComponents(Calendar).find((c) => c.props("inputId") === "aula-data")!
+      .vm.$emit("update:modelValue", null);
     await flushPromises();
 
     const salvar = () => document.querySelector<HTMLButtonElement>('[data-testid="aula-salvar"]')!.click();
@@ -450,10 +498,98 @@ describe("PaginaAulasTurma — situação na URL (quarto grupo)", () => {
     const filtro = wrapper.findAllComponents(Dropdown).find((d) => d.props("placeholder") === "Todas as situações")!;
     expect(filtro.props("modelValue")).toBe("Pendentes");
 
-    await wrapper.get('input[placeholder^="Buscar por tema"]').setValue("Atos");
+    await wrapper.get('input[placeholder="Buscar aula"]').setValue("Atos");
     await filtro.vm.$emit("update:modelValue", "NaoRealizada");
     await flushPromises();
     expect(roteadorAtual.currentRoute.value.query).toEqual({ situacao: "nao-realizadas" });
     wrapper.unmount();
   });
 });
+
+// Revisão de usabilidade (13/12/2026), AU1 e AU2: a turma sem aula diz o próximo passo
+// (antes culpava uma busca que não existia) e o aviso de pendências não usa "(s)".
+describe("PaginaAulasTurma — turma sem aula e aviso de pendências", () => {
+  afterEach(() => {
+    compacta.value = true;
+    document.body.innerHTML = "";
+  });
+
+  it.each([true, false])("turma sem nenhuma aula (cartões: %s): mensagem com o próximo passo", async (celular) => {
+    compacta.value = celular;
+    vi.mocked(listarAulasPorDepartamento).mockResolvedValueOnce([]);
+    const { wrapper } = await montar();
+
+    expect(wrapper.get('[data-testid="aulas-vazio"]').text()).toBe(
+      "Esta turma ainda não tem aulas. Use Nova aula para criar a aula e fazer a chamada.",
+    );
+    expect(wrapper.find('button[aria-label="Nova aula"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("com aulas, a busca que esconde todas mantém a mensagem da busca", async () => {
+    const { wrapper } = await montar();
+
+    await wrapper.get('input[placeholder="Buscar aula"]').setValue("zzz");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="aulas-vazio"]').text()).toBe("Nenhuma aula encontrada para a busca ou o filtro.");
+    wrapper.unmount();
+  });
+
+  it("aviso de pendências no singular e no plural, sem (s)", async () => {
+    vi.mocked(listarAulasPorDepartamento).mockResolvedValueOnce([
+      aula(3, { pendenteFechamento: true }),
+    ] as never);
+    const um = await montar();
+    expect(um.wrapper.text()).toContain(
+      "1 aula já passou e segue Em aberto. Faça a chamada e consolide, ou marque como Não realizada.",
+    );
+    um.wrapper.unmount();
+
+    vi.mocked(listarAulasPorDepartamento).mockResolvedValueOnce([
+      aula(3, { pendenteFechamento: true }),
+      aula(5, { pendenteFechamento: true }),
+    ] as never);
+    const dois = await montar();
+    expect(dois.wrapper.text()).toContain("2 aulas já passaram e seguem Em aberto.");
+    expect(dois.wrapper.text()).not.toContain("(s)");
+    dois.wrapper.unmount();
+  });
+});
+
+// Revisão de usabilidade (13/12/2026), decisão H e R2-AU1: a aula nova vem com a data de
+// hoje e o professor da equipe quando há um só; a matéria, quando a turma tem uma só ativa.
+describe("PaginaAulasTurma — Nova aula preenchida", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("data de hoje e professor único preenchidos; com duas matérias ativas, a matéria fica para escolher", async () => {
+    const { wrapper } = await montar();
+    await wrapper.get('[data-testid="aulas-nova"]').trigger("click");
+    await flushPromises();
+
+    const data = wrapper.findAllComponents(Calendar).find((c) => c.props("inputId") === "aula-data")!;
+    const hoje = new Date();
+    expect((data.props("modelValue") as Date).toDateString()).toBe(hoje.toDateString());
+    const professor = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "aula-professor")!;
+    expect(professor.props("modelValue")).toBe(10);
+    const materia = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "aula-materia")!;
+    expect(materia.props("modelValue")).toBeNull();
+    expect(document.querySelector('[data-testid="legenda-obrigatorio"]')).not.toBeNull();
+    wrapper.unmount();
+  });
+
+  it("com uma só matéria ativa, ela já vem escolhida", async () => {
+    vi.mocked(listarMaterias).mockResolvedValueOnce([
+      { id: 1, nome: "Samuel", ativo: true, ordemExibicao: 1, departamentoId: 7, nomeDepartamento: "Jovens", criadoEm: "", atualizadoEm: null },
+      { id: 3, nome: "Juízes", ativo: false, ordemExibicao: 3, departamentoId: 7, nomeDepartamento: "Jovens", criadoEm: "", atualizadoEm: null },
+    ] as never);
+    const { wrapper } = await montar();
+    await wrapper.get('[data-testid="aulas-nova"]').trigger("click");
+    await flushPromises();
+    const materia = wrapper.findAllComponents(Dropdown).find((d) => d.props("labelId") === "aula-materia")!;
+    expect(materia.props("modelValue")).toBe(1);
+    wrapper.unmount();
+  });
+});
+

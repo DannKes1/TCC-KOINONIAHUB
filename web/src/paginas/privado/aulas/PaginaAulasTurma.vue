@@ -7,6 +7,7 @@ import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import FieldError from "../../../components/ui/FieldError.vue";
+import LegendaObrigatorio from "../../../components/ui/LegendaObrigatorio.vue";
 import TagSituacaoAula from "../../../components/ui/TagSituacaoAula.vue";
 import CartaoItem from "../../../components/ui/CartaoItem.vue";
 import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
@@ -115,6 +116,21 @@ const totalPendentes = computed(
   () => aulas.value.filter((a) => a.pendenteFechamento).length,
 );
 
+// Revisão de usabilidade (13/12/2026), AU2: aviso sem "(s)" e sem "lance a chamada".
+const textoPendentes = computed(() =>
+  totalPendentes.value === 1
+    ? "1 aula já passou e segue Em aberto. Faça a chamada e consolide, ou marque como Não realizada."
+    : `${totalPendentes.value} aulas já passaram e seguem Em aberto. Faça a chamada e consolide, ou marque como Não realizada.`,
+);
+
+// AU1: a turma sem nenhuma aula diz o próximo passo. A mensagem de busca ou filtro só
+// aparece quando há aulas e a busca ou o filtro escondem todas.
+const mensagemListaVazia = computed(() =>
+  aulas.value.length === 0
+    ? "Esta turma ainda não tem aulas. Use Nova aula para criar a aula e fazer a chamada."
+    : "Nenhuma aula encontrada para a busca ou o filtro.",
+);
+
 /** Busca local por tema, matéria, professor ou data (dd/mm/aaaa) e filtro por situação (RNF 31.2/31.3). */
 const aulasFiltradas = computed(() => {
   const termo = busca.value.trim().toLowerCase();
@@ -215,7 +231,10 @@ function itensAcoes(aula: AulaVM): MenuItem[] {
     {
       label: "Ver presenças registradas",
       icon: "pi pi-list-check",
-      visible: aula.situacao !== "Consolidada",
+      // Decisão do autor de 16/12/2026: só na Em aberto. A Não realizada nunca tem presenças
+      // (a API só marca Não realizada sem registro e só grava chamada em Em aberto), e
+      // "Ver chamada" já mostra isso.
+      visible: emAberto,
       command: () => abrirPresencas(aula),
     },
     {
@@ -239,12 +258,17 @@ function itensAcoes(aula: AulaVM): MenuItem[] {
     {
       label: "Reabrir aula",
       icon: "pi pi-lock-open",
+      testid: "aula-reabrir",
+      // Única ação que fica no ⋮ mesmo sozinha (decisão do autor de 16/12/2026).
+      sempreNoMenu: true,
       visible: !emAberto && podeReabrir.value,
       command: () => confirmarReabrir(aula),
     },
     {
       label: "Excluir aula",
       icon: "pi pi-trash",
+      class: "menu-item-perigo",
+      testid: "aula-excluir",
       visible: emAberto && !aula.possuiPresencas,
       command: () => confirmarExcluir(aula),
     },
@@ -259,11 +283,20 @@ function limparForm() {
   form.professorId = null;
 }
 
+// Revisão de usabilidade (13/12/2026), decisão H e R2-AU1: a aula nova já vem com a data de
+// hoje, a matéria quando a turma tem uma só ativa, e o professor quando há um só na equipe
+// ou quando quem cria é da equipe. Tudo continua editável (a secretaria pode cadastrar antes).
 function abrirNovo() {
   clearErrors();
   limparErrosDoDialogo();
   limparForm();
   aulaEmEdicao.value = null;
+  form.data = new Date();
+  const materiasAtivas = materias.value.filter((m) => m.ativo);
+  if (materiasAtivas.length === 1) form.materiaId = materiasAtivas[0]!.id;
+  const euNaEquipe = professores.value.find((p) => p.id === autenticacao.pessoaId);
+  if (euNaEquipe) form.professorId = euNaEquipe.id;
+  else if (professores.value.length === 1) form.professorId = professores.value[0]!.id;
   dialogAberto.value = true;
 }
 
@@ -335,7 +368,7 @@ async function salvar() {
         toastSuccess("Aula atualizada com sucesso.", "Atualizada");
       } else {
         await criarAula(dados);
-        toastSuccess("Aula criada com sucesso.", "Criada");
+        toastSuccess("Aula criada. Para a chamada, use Fazer chamada.", "Criada");
       }
 
       dialogAberto.value = false;
@@ -488,7 +521,7 @@ onMounted(carregarTudo);
     >
       <template #acoes>
         <Button
-          label="Nova Aula"
+          label="Nova aula"
           icon="pi pi-plus"
           data-testid="aulas-nova"
           @click="abrirNovo"
@@ -507,14 +540,15 @@ onMounted(carregarTudo);
 
     <InlineMessage
       v-if="totalPendentes > 0"
-      :texto="`${totalPendentes} aula(s) em aberto com data já ocorrida, pendente(s) de fechamento: lance a chamada e consolide, ou marque como Não realizada.`"
+      :texto="textoPendentes"
       tipo="aviso"
     />
 
     <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
       <InputText
         v-model="busca"
-        placeholder="Buscar por tema, matéria, professor ou data..."
+        placeholder="Buscar aula"
+        aria-label="Buscar aula por tema, matéria, professor ou data"
         style="flex: 1 1 240px; min-width: 0"
       />
       <Dropdown
@@ -567,8 +601,8 @@ onMounted(carregarTudo);
           </template>
         </CartaoItem>
 
-        <p v-if="aulasVisiveis.length === 0" class="lista-vazia">
-          Nenhuma aula encontrada para a busca ou o filtro.
+        <p v-if="!carregando && aulasVisiveis.length === 0" class="lista-vazia" data-testid="aulas-vazio">
+          {{ mensagemListaVazia }}
         </p>
 
         <Button
@@ -587,6 +621,7 @@ onMounted(carregarTudo);
         v-else
         :value="aulasFiltradas"
         paginator
+        :alwaysShowPaginator="false"
         :rows="10"
         rowHover
         sortField="data"
@@ -627,6 +662,7 @@ onMounted(carregarTudo);
                 @click="abrirAcaoPrincipal(data)"
               />
               <MenuAcoes
+                pequeno
                 :itens="itensAcoes(data)"
                 rotulo="Mais ações da aula"
                 :desabilitado="carregando"
@@ -635,8 +671,8 @@ onMounted(carregarTudo);
           </template>
         </Column>
         <template #empty>
-          <div style="padding: 14px; opacity: 0.7">
-            Nenhuma aula encontrada para a busca ou o filtro.
+          <div style="padding: 14px; opacity: 0.7" data-testid="aulas-vazio">
+            {{ mensagemListaVazia }}
           </div>
         </template>
       </DataTable>
@@ -646,9 +682,9 @@ onMounted(carregarTudo);
       v-model:visible="dialogAberto"
       modal
       :closable="!salvando"
-      :dismissableMask="!salvando"
+      :dismissableMask="false"
       :header="editando ? 'Editar aula' : 'Nova aula'"
-      style="width: 600px; max-width: 92vw"
+      class="dialogo-m"
       data-testid="aula-dialogo"
     >
       <div class="page-container">
@@ -657,9 +693,10 @@ onMounted(carregarTudo);
           tipo="erro"
           data-testid="aula-dialogo-erro"
         />
+        <LegendaObrigatorio />
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="aula-data">Data</label>
+          <label for="aula-data">Data *</label>
           <Calendar
             v-model="form.data"
             dateFormat="dd/mm/yy"
@@ -673,14 +710,14 @@ onMounted(carregarTudo);
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label id="aula-materia-rotulo" for="aula-materia">Matéria</label>
+          <label id="aula-materia-rotulo" for="aula-materia">Matéria *</label>
           <Dropdown
             v-model="form.materiaId"
             :options="opcoesMateria"
             optionLabel="nome"
             optionValue="id"
             filter
-            placeholder="Selecione a matéria."
+            placeholder="Selecione a matéria"
             labelId="aula-materia"
             ariaLabelledby="aula-materia-rotulo"
             data-testid="aula-materia"
@@ -689,14 +726,14 @@ onMounted(carregarTudo);
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label id="aula-professor-rotulo" for="aula-professor">Professor</label>
+          <label id="aula-professor-rotulo" for="aula-professor">Professor *</label>
           <Dropdown
             v-model="form.professorId"
             :options="professores"
             optionLabel="nome"
             optionValue="id"
             filter
-            placeholder="Selecione o professor."
+            placeholder="Selecione o professor"
             labelId="aula-professor"
             ariaLabelledby="aula-professor-rotulo"
             data-testid="aula-professor"
@@ -705,11 +742,11 @@ onMounted(carregarTudo);
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="aula-tema">Tema (opcional)</label>
+          <label for="aula-tema">Tema</label>
           <InputText
             id="aula-tema"
             v-model="form.tema"
-            placeholder="Ex.: Fé, Salvação."
+            placeholder="Ex.: Fé, Salvação"
             maxlength="200"
             data-testid="aula-tema"
           />
@@ -717,13 +754,13 @@ onMounted(carregarTudo);
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="aula-conteudo">Conteúdo (opcional)</label>
+          <label for="aula-conteudo">Conteúdo</label>
           <Textarea
             id="aula-conteudo"
             v-model="form.conteudo"
             rows="3"
             autoResize
-            placeholder="Resumo do que será ministrado."
+            placeholder="Resumo do que será ministrado"
             maxlength="2000"
             data-testid="aula-conteudo"
           />

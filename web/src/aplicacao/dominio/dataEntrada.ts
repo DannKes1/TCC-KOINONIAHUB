@@ -44,5 +44,5 @@ export function aulasEmAbertoIncluidas(
 export function textoAulasIncluidas(quantidade: number): string {
   if (quantidade === 0) return "Nenhuma aula Em aberto passa a incluir o aluno.";
   const aulas = quantidade === 1 ? "1 aula Em aberto passa" : `${quantidade} aulas Em aberto passam`;
-  return `${aulas} a incluir o aluno. Aulas Consolidadas não mudam; para registrar o aluno nelas, o Administrador reabre a aula.`;
+  return `${aulas} a incluir o aluno. Aulas Consolidadas não mudam. Para registrar o aluno nelas, o Administrador reabre a aula.`;
 }

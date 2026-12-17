@@ -6,6 +6,7 @@ import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import FieldError from "../../../components/ui/FieldError.vue";
+import LegendaObrigatorio from "../../../components/ui/LegendaObrigatorio.vue";
 import CartaoItem from "../../../components/ui/CartaoItem.vue";
 import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
 
@@ -23,7 +24,6 @@ import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import InputNumber from "primevue/inputnumber";
-import Checkbox from "primevue/checkbox";
 import Tag from "primevue/tag";
 import type { MenuItem } from "primevue/menuitem";
 
@@ -93,8 +93,10 @@ const {
 function itensAcoes(m: MateriaVM): MenuItem[] {
   return [
     {
-      label: m.ativo ? "Inativar" : "Ativar",
+      label: m.ativo ? "Inativar matéria" : "Ativar matéria",
       icon: m.ativo ? "pi pi-ban" : "pi pi-check",
+      class: m.ativo ? "menu-item-perigo" : undefined,
+      testid: "materia-alternar-ativo",
       command: () => confirmarAlternarAtivo(m),
     },
   ];
@@ -151,6 +153,9 @@ function validarFormulario(): boolean {
   return semErrosLocais();
 }
 
+// Testes manuais das telas 8 a 11 (16/12/2026): a situação fica num lugar só, a ação
+// "Inativar matéria" do ⋮ ou o botão "Ativar matéria". O diálogo não tem a caixa "Ativa": a
+// matéria nova nasce ativa, e o Editar mantém a situação que a matéria já tinha.
 async function salvar() {
   if (!validarFormulario()) return;
 
@@ -227,7 +232,7 @@ onMounted(carregarTudo);
       subtitulo="Cadastre e organize as matérias desta turma"
     >
       <template #acoes>
-        <Button label="Nova Matéria" icon="pi pi-plus" data-testid="materia-nova" @click="abrirNovo" />
+        <Button label="Nova matéria" icon="pi pi-plus" data-testid="materia-nova" @click="abrirNovo" />
         <Button
           label="Recarregar"
           icon="pi pi-refresh"
@@ -249,13 +254,11 @@ onMounted(carregarTudo);
           :titulo="m.nome"
           data-testid="materia-cartao"
         >
-          <template #chips>
-            <Tag
-              :value="m.ativo ? 'Ativa' : 'Inativa'"
-              :severity="m.ativo ? 'success' : 'secondary'"
-            />
+          <!-- Revisão de usabilidade (13/12/2026): etiqueta só na matéria inativa. A
+               ordem de exibição fica no formulário (a lista já vem nela). -->
+          <template v-if="!m.ativo" #chips>
+            <Tag value="Inativa" severity="secondary" />
           </template>
-          <template #meta>Ordem de exibição: {{ m.ordemExibicao ?? "-" }}</template>
           <template #acoes>
             <Button
               label="Editar"
@@ -290,48 +293,46 @@ onMounted(carregarTudo);
         />
       </div>
 
-      <!-- Desktop: tabela de sempre. -->
+      <!-- Computador: a ordem como primeira coluna, "Editar" com rótulo e Inativar no ⋮,
+           como no cartão. -->
       <DataTable
         v-else
         :value="materias"
         paginator
+        :alwaysShowPaginator="false"
         :rows="10"
-        rowHover
         sortField="ordemExibicao"
         :sortOrder="1"
         dataKey="id"
-        responsiveLayout="scroll"
       >
-        <Column field="nome" header="Matéria" sortable />
-        <Column
-          field="ordemExibicao"
-          header="Ordem"
-          style="width: 110px"
-          sortable
-        />
-
-        <Column header="Ativo" style="width: 110px">
+        <Column field="ordemExibicao" header="Ordem" style="width: 72px" sortable />
+        <Column field="nome" header="Matéria" sortable>
           <template #body="{ data }">
-            {{ data.ativo ? "Sim" : "Não" }}
+            <span class="materia-nome">
+              {{ data.nome }}
+              <Tag v-if="!data.ativo" value="Inativa" severity="secondary" />
+            </span>
           </template>
         </Column>
 
-        <Column header="Ações" style="width: 220px">
+        <Column header="Ações" style="width: 260px">
           <template #body="{ data }">
-            <div style="display: flex; gap: 8px">
+            <div class="acoes-materia">
               <Button
+                label="Editar"
                 icon="pi pi-pencil"
                 severity="secondary"
-                v-tooltip.top="'Editar'"
+                outlined
+                size="small"
                 :disabled="carregando"
+                data-testid="materia-editar"
                 @click="abrirEdicao(data)"
               />
-              <Button
-                :icon="data.ativo ? 'pi pi-ban' : 'pi pi-check'"
-                :severity="data.ativo ? 'danger' : 'success'"
-                v-tooltip.top="data.ativo ? 'Desativar' : 'Ativar'"
-                :disabled="carregando"
-                @click="confirmarAlternarAtivo(data)"
+              <MenuAcoes
+                pequeno
+                :itens="itensAcoes(data)"
+                :rotulo="`Mais ações da matéria ${data.nome}`"
+                :desabilitado="carregando"
               />
             </div>
           </template>
@@ -343,23 +344,27 @@ onMounted(carregarTudo);
       v-model:visible="dialogAberto"
       modal
       :closable="!salvando"
-      :dismissableMask="!salvando"
-      header="Matéria"
-      style="width: 560px; max-width: 92vw"
+      :dismissableMask="false"
+      :header="editandoId === null ? 'Nova matéria' : 'Editar matéria'"
+      class="dialogo-p"
     >
+      <!-- Revisão de usabilidade (13/12/2026), R2-MA1: título com o verbo, "Salvar" também
+           ao criar, a posição explicada e a caixa Ativa só na edição (a matéria nova nasce
+           ativa). -->
       <div class="page-container">
         <InlineMessage
           :texto="avisoDoDialogo"
           tipo="erro"
           data-testid="materia-dialogo-erro"
         />
+        <LegendaObrigatorio />
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="materia-nome">Nome</label>
+          <label for="materia-nome">Nome *</label>
           <InputText
             id="materia-nome"
             v-model="form.nome"
-            placeholder="Ex.: Antigo Testamento, Doutrina..."
+            placeholder="Ex.: Antigo Testamento, Doutrina"
             maxlength="200"
           />
           <FieldError
@@ -369,20 +374,15 @@ onMounted(carregarTudo);
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 6px">
-          <label for="materia-ordem-exibicao">Ordem de exibição (opcional)</label>
+          <label for="materia-ordem-exibicao">Posição na lista</label>
           <InputNumber
             v-model="form.ordemExibicao"
             placeholder="Ex.: 1"
             inputId="materia-ordem-exibicao"
           />
+          <small class="materia-dica" data-testid="materia-ordem-dica">1 aparece primeiro.</small>
           <FieldError :texto="erroDoCampo('OrdemExibicao', 'ordemExibicao')" />
         </div>
-
-        <div style="display: flex; align-items: center; gap: 10px">
-          <Checkbox v-model="form.ativo" :binary="true" inputId="matAtivo" />
-          <label for="matAtivo">Ativo</label>
-        </div>
-        <FieldError :texto="erroDoCampo('Ativo', 'ativo')" />
       </div>
 
       <template #footer>
@@ -394,7 +394,7 @@ onMounted(carregarTudo);
           @click="dialogAberto = false"
         />
         <Button
-          :label="editandoId === null ? 'Criar' : 'Salvar'"
+          label="Salvar"
           icon="pi pi-check"
           :loading="salvando"
           data-testid="materia-dialogo-salvar"
@@ -404,3 +404,30 @@ onMounted(carregarTudo);
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+.materia-nome {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.materia-dica {
+  font-size: 12.5px;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
+.acoes-materia {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* Os botões da linha não encolhem: com a ação única como botão direto (ajuste de
+   14/12/2026), o "Editar" chegava a virar "Edi". */
+.acoes-materia > * {
+  flex-shrink: 0;
+}
+</style>

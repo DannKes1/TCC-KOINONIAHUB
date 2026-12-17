@@ -6,6 +6,9 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import PaginaTurma from "./PaginaTurma.vue";
 import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
 import { esquecerOrigens, registrarOrigem } from "../../../aplicacao/rotas/origemNavegacao";
+import { obterDepartamento } from "../../../aplicacao/servicos/departamentosServico";
+import { listarAtribuicoesPorDepartamento } from "../../../aplicacao/servicos/atribuicoesServico";
+import { listarAulasPorDepartamento } from "../../../aplicacao/servicos/aulasServico";
 
 // Etapa 6.4 (RF20): cabeçalho da turma com contadores e equipe, abas como rotas
 // filhas (URLs preservadas), aba Atribuições só para a gestão e redirecionamento
@@ -107,6 +110,14 @@ async function montar(perfil: string, caminho: string, partida?: string) {
   return { wrapper, router };
 }
 
+// Cada parte da linha é um <span> (o espaço entre elas vem do CSS).
+function linhaDoResumo(wrapper: ReturnType<typeof mount>) {
+  return wrapper
+    .findAll('[data-testid="turma-resumo"] > span')
+    .map((s) => s.text().replace(/\s+/g, " "))
+    .join(" ");
+}
+
 function rotulosDasAbas(wrapper: ReturnType<typeof mount>) {
   return wrapper.findAll(".p-tab").map((t) => t.text().trim());
 }
@@ -122,7 +133,12 @@ describe("PaginaTurma (RF20, Etapa 6.4)", () => {
 
     expect(router.currentRoute.value.path).toBe("/departamentos/7/aulas");
     expect(wrapper.find("h2.page-header-titulo").text()).toBe("Jovens");
-    expect(wrapper.find('[data-testid="turma-situacao"]').text()).toBe("Ativa");
+    // Revisão de usabilidade (13/12/2026): sem a etiqueta "EBD" e sem "Ativa"; só a turma
+    // inativa ganha etiqueta. Contadores numa linha.
+    expect(wrapper.find('[data-testid="turma-situacao"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("EBD");
+    // Decisão do autor de 15/12/2026: sem contador de atribuições, a linha da equipe cobre.
+    expect(linhaDoResumo(wrapper)).toBe("2 alunos ativos · 2 aulas em aberto · 1 matéria");
     // 2 matrículas ativas de 3; 2 aulas Em aberto de 3.
     expect(wrapper.find('[data-testid="turma-total-alunos"]').text()).toBe("2");
     expect(wrapper.find('[data-testid="turma-total-aulas-abertas"]').text()).toBe("2");
@@ -136,13 +152,33 @@ describe("PaginaTurma (RF20, Etapa 6.4)", () => {
     wrapper.unmount();
   });
 
+  it("turma inativa e sem professor: etiqueta Inativa, Professor(a) não definido e singular nos contadores", async () => {
+    vi.mocked(obterDepartamento).mockResolvedValueOnce({
+      id: 7, nome: "Jovens", tipo: "EBD", ativo: false, criadoEm: "", atualizadoEm: null,
+    } as never);
+    vi.mocked(listarAtribuicoesPorDepartamento).mockResolvedValueOnce([]);
+    vi.mocked(listarAulasPorDepartamento).mockResolvedValueOnce([
+      { id: 2, data: "2026-10-11", situacao: "EmAberto", pendenteFechamento: true },
+    ] as never);
+    const { wrapper } = await montar("Admin", "/departamentos/7/aulas");
+
+    expect(wrapper.find('[data-testid="turma-situacao"]').text()).toBe("Inativa");
+    expect(wrapper.find('[data-testid="turma-equipe"]').text()).toBe("Professor(a): não definido");
+    expect(linhaDoResumo(wrapper)).toContain(
+      "2 alunos ativos · 1 aula em aberto",
+    );
+    // Nem a gestão vê contador de atribuições (decisão do autor de 15/12/2026).
+    expect(linhaDoResumo(wrapper)).not.toContain("tribui");
+    wrapper.unmount();
+  });
+
   it("Professor vê Alunos, Matérias e Aulas; a gestão vê também Atribuições", async () => {
     const prof = await montar("Professor", "/departamentos/7/aulas");
-    expect(rotulosDasAbas(prof.wrapper)).toEqual(["Alunos", "Matérias", "Aulas"]);
+    expect(rotulosDasAbas(prof.wrapper)).toEqual(["Aulas", "Alunos", "Matérias"]);
     prof.wrapper.unmount();
 
     const sup = await montar("Superintendente", "/departamentos/7/aulas");
-    expect(rotulosDasAbas(sup.wrapper)).toEqual(["Alunos", "Matérias", "Aulas", "Atribuições"]);
+    expect(rotulosDasAbas(sup.wrapper)).toEqual(["Aulas", "Alunos", "Matérias", "Atribuições"]);
     sup.wrapper.unmount();
   });
 
@@ -189,17 +225,6 @@ describe("PaginaTurma (RF20, Etapa 6.4)", () => {
     await voltar().trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/minhas-turmas");
-
-    wrapper.unmount();
-  });
-
-  it("aberta por Turmas EBD, o professor volta para Turmas EBD (ajuste D1)", async () => {
-    const { wrapper, router } = await montar("Professor", "/departamentos/7/aulas", "/departamentos");
-    expect(wrapper.find(".page-header-voltar").text()).toContain("Turmas EBD");
-
-    await wrapper.find(".page-header-voltar").trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/departamentos");
 
     wrapper.unmount();
   });

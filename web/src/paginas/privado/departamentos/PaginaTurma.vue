@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, ref, watch } from "vue";
+import { computed, nextTick, onMounted, provide, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import Tabs from "primevue/tabs";
@@ -13,6 +13,7 @@ import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import { usarAutenticacaoStore } from "../../../aplicacao/armazenamentos/autenticacaoStore";
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 import { voltarDaTurma } from "../../../aplicacao/rotas/origemNavegacao";
+import { plural } from "../../../aplicacao/dominio/plural";
 
 import { obterDepartamento } from "../../../aplicacao/servicos/departamentosServico";
 import { listarAlunosDaTurma } from "../../../aplicacao/servicos/matriculasServico";
@@ -45,16 +46,18 @@ const totalMaterias = ref(0);
 const totalAulasEmAberto = ref(0);
 const equipe = ref<AtribuicaoVM[]>([]);
 
-type Aba = { valor: string; rotulo: string; icone: string };
+type Aba = { valor: string; rotulo: string };
 
+// Revisão de usabilidade (13/12/2026): Aulas primeiro (a página já abre nela), abas sem
+// ícone para as quatro caberem a 360 px.
 const abas = computed<Aba[]>(() => {
   const lista: Aba[] = [
-    { valor: "matriculas", rotulo: "Alunos", icone: "pi pi-users" },
-    { valor: "materias", rotulo: "Matérias", icone: "pi pi-book" },
-    { valor: "aulas", rotulo: "Aulas", icone: "pi pi-calendar" },
+    { valor: "aulas", rotulo: "Aulas" },
+    { valor: "matriculas", rotulo: "Alunos" },
+    { valor: "materias", rotulo: "Matérias" },
   ];
   if (autenticacao.isAdministrativo) {
-    lista.push({ valor: "atribuicoes", rotulo: "Atribuições", icone: "pi pi-id-card" });
+    lista.push({ valor: "atribuicoes", rotulo: "Atribuições" });
   }
   return lista;
 });
@@ -64,6 +67,18 @@ const abaAtual = computed(() => {
   const segmento = String(route.path.split("/").filter(Boolean).pop() ?? "");
   return abas.value.some((a) => a.valor === segmento) ? segmento : "aulas";
 });
+
+// A aba em uso fica sempre à vista, mesmo quando a faixa de abas rola para o lado.
+watch(
+  abaAtual,
+  async (valor) => {
+    await nextTick();
+    document
+      .querySelector(`[data-testid="turma-aba-${valor}"]`)
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  },
+  { immediate: true },
+);
 
 function irParaAba(valor: string | number) {
   const destino = `/departamentos/${departamentoId.value}/${String(valor)}`;
@@ -82,6 +97,13 @@ const professores = computed(() =>
     .filter((a) => (a.funcao || "").toLowerCase() === "professor")
     .map((a) => a.pessoaNome),
 );
+const carregandoResumo = computed(() => carregando.value && !turma.value);
+
+// O número fica em negrito, separado da palavra (os testes leem só o número).
+const textoAlunos = computed(() => (totalAlunosAtivos.value === 1 ? "aluno ativo" : "alunos ativos"));
+const textoAulas = computed(() => (totalAulasEmAberto.value === 1 ? "aula em aberto" : "aulas em aberto"));
+const textoMaterias = computed(() => plural(totalMaterias.value, "matéria", "matérias"));
+
 const auxiliares = computed(() =>
   equipe.value
     .filter((a) => (a.funcao || "").toLowerCase() === "auxiliar")
@@ -124,58 +146,47 @@ watch(departamentoId, carregarResumo);
       :voltarLabel="voltar.rotulo"
       modo="completo"
     >
-      <template #acoes>
-        <span v-if="turma" class="turma-chips">
-          <Tag :value="turma.tipo || 'EBD'" severity="secondary" />
-          <Tag
-            :value="turma.ativo ? 'Ativa' : 'Inativa'"
-            :severity="turma.ativo ? 'success' : 'danger'"
-            data-testid="turma-situacao"
-          />
-        </span>
+      <template v-if="turma && !turma.ativo" #acoes>
+        <Tag value="Inativa" severity="danger" data-testid="turma-situacao" />
       </template>
     </PageHeader>
 
     <InlineMessage :texto="erro" tipo="erro" />
 
-    <div class="turma-resumo" data-testid="turma-resumo">
-      <div class="stat-card turma-stat">
-        <div class="stat-card-label">Alunos ativos</div>
-        <div class="stat-card-valor" data-testid="turma-total-alunos">
-          {{ carregando && !turma ? "…" : totalAlunosAtivos }}
-        </div>
-      </div>
-      <div class="stat-card turma-stat">
-        <div class="stat-card-label">Aulas em aberto</div>
-        <div class="stat-card-valor" data-testid="turma-total-aulas-abertas">
-          {{ carregando && !turma ? "…" : totalAulasEmAberto }}
-        </div>
-      </div>
-      <div class="stat-card turma-stat turma-stat-desktop">
-        <div class="stat-card-label">Matérias</div>
-        <div class="stat-card-valor">
-          {{ carregando && !turma ? "…" : totalMaterias }}
-        </div>
-      </div>
-      <div class="stat-card turma-stat turma-stat-desktop">
-        <div class="stat-card-label">Equipe</div>
-        <div class="stat-card-valor">
-          {{ carregando && !turma ? "…" : equipe.length }}
-        </div>
-      </div>
-    </div>
+    <!-- Revisão de usabilidade (13/12/2026), PT2: o resumo da turma (CSU17, FA1) numa
+         linha, no lugar de quatro cartões de um número só. No celular, a linha da equipe
+         vem primeiro e os contadores ficam só com alunos e aulas. Decisão do autor de
+         15/12/2026: sem contador de atribuições, a linha da equipe já mostra a equipe
+         (resumo do CSU17: alunos ativos, aulas Em aberto, matérias e equipe). -->
+    <div class="turma-info">
+      <p class="turma-contadores" data-testid="turma-resumo">
+        <span>
+          <strong data-testid="turma-total-alunos">{{ carregandoResumo ? "…" : totalAlunosAtivos }}</strong>
+          {{ textoAlunos }}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span>
+          <strong data-testid="turma-total-aulas-abertas">{{ carregandoResumo ? "…" : totalAulasEmAberto }}</strong>
+          {{ textoAulas }}
+        </span>
+        <span class="turma-contador-desktop" aria-hidden="true">·</span>
+        <span class="turma-contador-desktop" data-testid="turma-total-materias">
+          {{ carregandoResumo ? "…" : textoMaterias }}
+        </span>
+      </p>
 
-    <p class="turma-equipe" data-testid="turma-equipe">
-      <template v-if="professores.length > 0">
-        <strong>{{ professores.length > 1 ? "Professores:" : "Professor(a):" }}</strong>
-        {{ professores.join(", ") }}
-      </template>
-      <span v-else><strong>Professor(a):</strong> nenhuma atribuição ativa</span>
-      <template v-if="auxiliares.length > 0">
-        · <strong>{{ auxiliares.length > 1 ? "Auxiliares:" : "Auxiliar:" }}</strong>
-        {{ auxiliares.join(", ") }}
-      </template>
-    </p>
+      <p class="turma-equipe" data-testid="turma-equipe">
+        <template v-if="professores.length > 0">
+          <strong>{{ professores.length > 1 ? "Professores:" : "Professor(a):" }}</strong>
+          {{ professores.join(", ") }}
+        </template>
+        <span v-else><strong>Professor(a):</strong> não definido</span>
+        <template v-if="auxiliares.length > 0">
+          · <strong>{{ auxiliares.length > 1 ? "Auxiliares:" : "Auxiliar:" }}</strong>
+          {{ auxiliares.join(", ") }}
+        </template>
+      </p>
+    </div>
 
     <Tabs :value="abaAtual" scrollable @update:value="irParaAba">
       <TabList>
@@ -185,7 +196,7 @@ watch(departamentoId, carregarResumo);
           :value="aba.valor"
           :data-testid="`turma-aba-${aba.valor}`"
         >
-          <i :class="aba.icone" style="margin-right: 6px"></i>{{ aba.rotulo }}
+          {{ aba.rotulo }}
         </Tab>
       </TabList>
     </Tabs>
@@ -195,27 +206,30 @@ watch(departamentoId, carregarResumo);
 </template>
 
 <style scoped>
-.turma-chips {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
+.turma-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 20px;
+  row-gap: 4px;
 }
 
-.turma-resumo {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-}
-
-.turma-stat {
-  padding: 14px 16px;
-}
-
+.turma-contadores,
 .turma-equipe {
-  margin: -4px 0 0;
+  margin: 0;
   font-size: 15px;
   line-height: 1.5;
   color: var(--ipb-cinza, #4d4d4d);
+}
+
+.turma-contadores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
+.turma-contadores strong {
+  color: #222;
 }
 
 :deep(.p-tablist-tab-list) {
@@ -229,18 +243,23 @@ watch(departamentoId, carregarResumo);
 }
 
 @media (max-width: 768px) {
-  .turma-resumo {
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
+  .turma-info {
+    flex-direction: column;
+  }
+
+  .turma-equipe {
+    order: -1;
   }
 
   /* No celular ficam os dois contadores que orientam a ação (alunos e aulas). */
-  .turma-stat-desktop {
+  .turma-contador-desktop {
     display: none;
   }
 
+  /* As quatro abas da gestão cabem em 328 px úteis sem o ícone e com 10 px de lado. */
   :deep(.p-tab) {
     min-height: 44px;
+    padding: 10px;
   }
 }
 </style>

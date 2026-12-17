@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { usarFiltrosNaUrl, campoOpcao } from "../../../aplicacao/composables/usarFiltrosNaUrl";
 import { useRoute } from "vue-router";
 
@@ -9,11 +9,12 @@ import PageHeader from "../../../components/ui/PageHeader.vue";
 import InlineMessage from "../../../components/ui/InlineMessage.vue";
 import LoadingOverlay from "../../../components/ui/LoadingOverplay.vue";
 import FieldError from "../../../components/ui/FieldError.vue";
+import LegendaObrigatorio from "../../../components/ui/LegendaObrigatorio.vue";
 
 import { useAsync } from "../../../aplicacao/composables/useAsync";
 import { usarFormularioDialogo } from "../../../aplicacao/composables/usarFormularioDialogo";
 
-import { toastSuccess } from "../../../aplicacao/servicos/notificacoes";
+import { confirmarAsync, toastSuccess } from "../../../aplicacao/servicos/notificacoes";
 
 
 // RNF 21.5 (7.1): tag "Sem conta" / "Conta com perfil Usuário — não acessa a turma"
@@ -21,6 +22,9 @@ import { toastSuccess } from "../../../aplicacao/servicos/notificacoes";
 // 768 px usa o texto curto, para a tag caber em duas linhas.
 import { avisoConta } from "../../../aplicacao/dominio/atribuicoes";
 import { usarTelaCompacta } from "../../../aplicacao/composables/usarTelaCompacta";
+import CartaoItem from "../../../components/ui/CartaoItem.vue";
+import MenuAcoes from "../../../components/ui/MenuAcoes.vue";
+import type { MenuItem } from "primevue/menuitem";
 
 import { obterDepartamento } from "../../../aplicacao/servicos/departamentosServico";
 import { listarPessoas } from "../../../aplicacao/servicos/pessoasServico";
@@ -89,26 +93,19 @@ const dialogEdicaoAberto = ref(false);
 const editandoId = ref<number | null>(null);
 
 const filtroFuncao = ref<string | null>(null);
-// Entrega G: a lista abre com as atribuições ativas (parâmetro da API); "Todos" é
-// escolha explícita. Limpar volta a este padrão.
+// Entrega G: a lista abre com as atribuições ativas (parâmetro da API); "Todas" é
+// escolha explícita.
 const FILTRO_ATIVO_PADRAO = "true";
 const filtroAtivo = ref<string | null>(FILTRO_ATIVO_PADRAO);
 const busca = ref("");
 
-/** Busca local por nome da pessoa ou função (os demais filtros são aplicados pela API). */
+/** Busca local pelo nome da pessoa (função e situação são filtradas pela API). Os
+ * cartões do celular saem na mesma ordem da tabela (por nome). */
 const atribuicoesFiltradas = computed(() => {
   const termo = busca.value.trim().toLowerCase();
-  if (!termo) return atribuicoes.value;
-
-  return atribuicoes.value.filter(
-    (a) =>
-      String(a.pessoaNome ?? "")
-        .toLowerCase()
-        .includes(termo) ||
-      String(a.funcao ?? "")
-        .toLowerCase()
-        .includes(termo),
-  );
+  return atribuicoes.value
+    .filter((a) => !termo || String(a.pessoaNome ?? "").toLowerCase().includes(termo))
+    .sort((a, b) => String(a.pessoaNome ?? "").localeCompare(String(b.pessoaNome ?? ""), "pt-BR"));
 });
 
 // RF21: função em lista fechada (a API recusa outro valor com 400 em errors.Funcao).
@@ -118,8 +115,14 @@ const opcoesFuncao = [
 ];
 
 const opcoesStatus = [
-  { label: "Ativo", value: "true" },
-  { label: "Inativo", value: "false" },
+  { label: "Ativas", value: "true" },
+  { label: "Inativas", value: "false" },
+];
+
+// Situação da atribuição nos diálogos (antes "Ativo" e "Inativo").
+const opcoesSituacao = [
+  { label: "Ativa", value: true },
+  { label: "Inativa", value: false },
 ];
 
 // Quarto grupo: função e situação ficam na URL (?funcao=, ?situacao=); a lista abre com os
@@ -276,6 +279,7 @@ async function abrirEdicao(item: AtribuicaoVM) {
   if (!atribuicao) return;
 
   editandoId.value = atribuicao.id;
+  edicaoOriginal.value = atribuicao;
   formularioEdicao.funcao = atribuicao.funcao || "Professor";
   formularioEdicao.ativo = Boolean(atribuicao.ativo);
   formularioEdicao.dataFim = atribuicao.dataFim
@@ -303,11 +307,29 @@ async function salvarCriacao() {
   }, "Não foi possível criar a atribuição.");
 }
 
+// Testes manuais da Tela 3 (15/12/2026), regra dos diálogos de Editar: passar a Situação
+// para Inativa numa atribuição ativa encerra a atribuição, então pede a mesma confirmação do
+// "Encerrar atribuição" do ⋮. Cancelar deixa o diálogo aberto, sem gravar.
+const edicaoOriginal = ref<AtribuicaoVM | null>(null);
+
+function confirmarEncerramentoNoEditar(): Promise<boolean> {
+  const original = edicaoOriginal.value;
+  if (!original?.ativo || formularioEdicao.ativo) return Promise.resolve(true);
+  return confirmarAsync(confirm, {
+    header: "Encerrar atribuição",
+    message: `Deseja encerrar a atribuição "${original.funcao}" de "${original.pessoaNome}"?`,
+    icon: "pi pi-exclamation-triangle",
+    acceptLabel: "Encerrar",
+    rejectLabel: "Cancelar",
+  });
+}
+
 async function salvarEdicao() {
   if (!validarEdicao()) return;
 
   const id = editandoId.value;
   if (!id) return;
+  if (!(await confirmarEncerramentoNoEditar())) return;
 
   await executarNoDialogo(async () => {
     await atualizarAtribuicao(id, {
@@ -340,11 +362,29 @@ function confirmarEncerramento(item: AtribuicaoVM) {
   });
 }
 
-function limparFiltros() {
-  busca.value = "";
-  filtroFuncao.value = null;
-  filtroAtivo.value = FILTRO_ATIVO_PADRAO;
+// Revisão de usabilidade (13/12/2026), AT2: função e situação filtram na hora, como nas
+// outras abas (antes havia "Aplicar filtros" e "Limpar" só nesta).
+watch([filtroFuncao, filtroAtivo], () => {
   void carregarAtribuicoes();
+});
+
+// AT1: no ⋮ do cartão e da linha, "Encerrar atribuição" em vermelho, só na ativa.
+function itensAcoes(item: AtribuicaoVM): MenuItem[] {
+  return [
+    {
+      label: "Encerrar atribuição",
+      icon: "pi pi-ban",
+      testid: "atribuicao-encerrar",
+      class: "menu-item-perigo",
+      visible: item.ativo,
+      command: () => confirmarEncerramento(item),
+    },
+  ];
+}
+
+function periodo(item: AtribuicaoVM) {
+  const desde = `Desde ${formatarData(item.dataInicio)}`;
+  return item.dataFim ? `${desde} até ${formatarData(item.dataFim)}` : desde;
 }
 
 onMounted(carregarTela);
@@ -360,7 +400,7 @@ onMounted(carregarTela);
         <Button
           v-if="podeGerenciarAtribuicao"
           data-testid="atribuicao-nova"
-          label="Nova Atribuição"
+          label="Nova atribuição"
           icon="pi pi-plus"
           @click="abrirNovo"
         />
@@ -377,12 +417,12 @@ onMounted(carregarTela);
     <InlineMessage :texto="erro" tipo="erro" />
 
     <div class="atribuicoes-filtros">
-      <div style="display: flex; flex-direction: column; gap: 6px">
+      <div class="atribuicoes-filtro-busca">
         <label for="atribuicao-filtro-busca">Buscar</label>
         <InputText
           id="atribuicao-filtro-busca"
           v-model="busca"
-          placeholder="Pesquisar por pessoa ou função..."
+          placeholder="Buscar por nome"
         />
       </div>
 
@@ -401,7 +441,7 @@ onMounted(carregarTela);
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 6px">
-        <label id="atribuicao-filtro-status-rotulo" for="atribuicao-filtro-status">Status</label>
+        <label id="atribuicao-filtro-status-rotulo" for="atribuicao-filtro-status">Situação</label>
         <Dropdown
           v-model="filtroAtivo"
           labelId="atribuicao-filtro-status"
@@ -410,41 +450,69 @@ onMounted(carregarTela);
           optionLabel="label"
           optionValue="value"
           showClear
-          placeholder="Todos"
-        />
-      </div>
-
-      <div class="atribuicoes-filtros-acoes">
-        <Button
-          label="Aplicar filtros"
-          icon="pi pi-filter"
-          severity="secondary"
-          :loading="carregando"
-          data-testid="atribuicoes-aplicar-filtros"
-          @click="carregarAtribuicoes"
-        />
-
-        <Button
-          label="Limpar"
-          icon="pi pi-times"
-          severity="secondary"
-          :disabled="carregando"
-          data-testid="atribuicoes-limpar-filtros"
-          @click="limparFiltros"
+          placeholder="Todas"
+          data-testid="atribuicoes-filtro-situacao"
         />
       </div>
     </div>
 
     <LoadingOverlay :loading="carregando" texto="Carregando atribuições...">
+      <!-- Celular: cartões (AT1). Antes a tabela deixava Início, Fim e as ações fora da tela. -->
+      <div v-if="compacta" class="lista-cartoes" data-testid="atribuicoes-cartoes">
+        <CartaoItem
+          v-for="item in atribuicoesFiltradas"
+          :key="item.id"
+          :titulo="item.pessoaNome"
+          data-testid="atribuicao-cartao"
+        >
+          <template #chips>
+            <Tag :value="item.funcao" :severity="severityFuncao(item.funcao)" />
+            <Tag v-if="!item.ativo" :value="rotuloStatus(item.ativo)" severity="danger" />
+          </template>
+          <template #meta>
+            {{ periodo(item) }}
+            <div v-if="avisoConta(item, compacta)" class="atribuicao-pessoa">
+              <Tag
+                :value="avisoConta(item, compacta)"
+                severity="warn"
+                icon="pi pi-exclamation-circle"
+                data-testid="atribuicao-aviso-conta"
+              />
+            </div>
+          </template>
+          <template v-if="podeGerenciarAtribuicao" #acoes>
+            <Button
+              label="Editar"
+              icon="pi pi-pencil"
+              severity="secondary"
+              outlined
+              class="acao-principal"
+              :disabled="carregando"
+              data-testid="atribuicao-editar"
+              @click="abrirEdicao(item)"
+            />
+            <MenuAcoes
+              :itens="itensAcoes(item)"
+              :rotulo="`Mais ações de ${item.pessoaNome}`"
+              :desabilitado="carregando"
+            />
+          </template>
+        </CartaoItem>
+
+        <p v-if="!carregando && atribuicoesFiltradas.length === 0" class="lista-vazia">
+          Nenhuma atribuição encontrada para os filtros aplicados.
+        </p>
+      </div>
+
       <DataTable
+        v-else
         :value="atribuicoesFiltradas"
         paginator
+        :alwaysShowPaginator="false"
         :rows="10"
-        rowHover
         sortField="pessoaNome"
         :sortOrder="1"
         dataKey="id"
-        responsiveLayout="scroll"
       >
         <Column field="pessoaNome" header="Pessoa" sortable style="min-width: 240px">
           <template #body="{ data }">
@@ -461,7 +529,7 @@ onMounted(carregarTela);
           </template>
         </Column>
 
-        <Column header="Função" style="width: 160px">
+        <Column header="Função" style="width: 140px">
           <template #body="{ data }">
             <Tag :value="data.funcao" :severity="severityFuncao(data.funcao)" />
           </template>
@@ -479,7 +547,7 @@ onMounted(carregarTela);
           </template>
         </Column>
 
-        <Column header="Status" style="width: 130px">
+        <Column header="Situação" style="width: 130px">
           <template #body="{ data }">
             <Tag
               :value="rotuloStatus(data.ativo)"
@@ -491,27 +559,25 @@ onMounted(carregarTela);
         <Column
           v-if="podeGerenciarAtribuicao"
           header="Ações"
-          style="width: 180px"
+          style="width: 290px"
         >
           <template #body="{ data }">
-            <div style="display: flex; gap: 8px">
+            <div class="acoes-atribuicao">
               <Button
+                label="Editar"
                 icon="pi pi-pencil"
                 severity="secondary"
-                v-tooltip.top="'Editar atribuição'"
+                outlined
+                size="small"
                 :disabled="carregando"
                 data-testid="atribuicao-editar"
                 @click="abrirEdicao(data)"
               />
-              <Button
-                icon="pi pi-ban"
-                severity="danger"
-                v-tooltip.top="
-                  data.ativo ? 'Encerrar atribuição' : 'Atribuição já encerrada'
-                "
-                :disabled="carregando || !data.ativo"
-                data-testid="atribuicao-encerrar"
-                @click="confirmarEncerramento(data)"
+              <MenuAcoes
+                pequeno
+                :itens="itensAcoes(data)"
+                :rotulo="`Mais ações de ${data.pessoaNome}`"
+                :desabilitado="carregando"
               />
             </div>
           </template>
@@ -529,8 +595,8 @@ onMounted(carregarTela);
       modal
       header="Nova atribuição"
       :closable="!salvando"
-      :dismissableMask="!salvando"
-      style="width: 680px; max-width: 96vw"
+      :dismissableMask="false"
+      class="dialogo-m"
     >
       <div class="page-container">
         <InlineMessage
@@ -538,6 +604,7 @@ onMounted(carregarTela);
           tipo="erro"
           data-testid="atribuicao-criacao-erro"
         />
+        <LegendaObrigatorio />
 
         <div style="display: flex; flex-direction: column; gap: 6px">
           <label id="atribuicao-criacao-pessoa-rotulo" for="atribuicao-criacao-pessoa">Pessoa *</label>
@@ -586,15 +653,12 @@ onMounted(carregarTela);
           </div>
 
           <div style="display: flex; flex-direction: column; gap: 6px">
-            <label id="atribuicao-criacao-status-rotulo" for="atribuicao-criacao-status">Status inicial</label>
+            <label id="atribuicao-criacao-status-rotulo" for="atribuicao-criacao-status">Situação inicial</label>
             <Dropdown
               v-model="formularioCriacao.ativo"
               labelId="atribuicao-criacao-status"
               ariaLabelledby="atribuicao-criacao-status-rotulo"
-              :options="[
-                { label: 'Ativo', value: true },
-                { label: 'Inativo', value: false },
-              ]"
+              :options="opcoesSituacao"
               optionLabel="label"
               optionValue="value"
             />
@@ -626,8 +690,8 @@ onMounted(carregarTela);
       modal
       header="Editar atribuição"
       :closable="!salvando"
-      :dismissableMask="!salvando"
-      style="width: 680px; max-width: 96vw"
+      :dismissableMask="false"
+      class="dialogo-m"
     >
       <div class="page-container">
         <InlineMessage
@@ -635,6 +699,7 @@ onMounted(carregarTela);
           tipo="erro"
           data-testid="atribuicao-edicao-erro"
         />
+        <LegendaObrigatorio />
 
         <div style="display: flex; flex-direction: column; gap: 6px">
           <label for="atribuicao-edicao-funcao">Função *</label>
@@ -651,15 +716,12 @@ onMounted(carregarTela);
 
         <div class="atribuicao-form-linha atribuicao-form-linha--duas">
           <div style="display: flex; flex-direction: column; gap: 6px">
-            <label id="atribuicao-edicao-status-rotulo" for="atribuicao-edicao-status">Status</label>
+            <label id="atribuicao-edicao-status-rotulo" for="atribuicao-edicao-status">Situação</label>
             <Dropdown
               v-model="formularioEdicao.ativo"
               labelId="atribuicao-edicao-status"
               ariaLabelledby="atribuicao-edicao-status-rotulo"
-              :options="[
-                { label: 'Ativo', value: true },
-                { label: 'Inativo', value: false },
-              ]"
+              :options="opcoesSituacao"
               optionLabel="label"
               optionValue="value"
             />
@@ -681,7 +743,7 @@ onMounted(carregarTela);
         </div>
 
         <InlineMessage
-          texto="Se você marcar como inativa e não informar a data fim, o sistema preenche a data fim automaticamente."
+          texto="Ao inativar sem data fim, o sistema preenche a data fim."
           tipo="info"
         />
       </div>
@@ -707,16 +769,11 @@ onMounted(carregarTela);
 </template>
 
 <style scoped>
-/* Filtros (Buscar · Função · Status · botões) e linhas dos diálogos. Abaixo de 576 px os
-   campos empilham numa coluna: a 360 px as colunas fixas estouravam a largura do diálogo
-   ("Status inicial" cortado) e a dos filtros (Dropdown "Todas" cortado na borda).
-   Entrega G: até 1280 px os botões Aplicar filtros e Limpar vão para uma linha própria
-   (ao lado dos campos, a coluna `auto` dos botões cresce antes da faixa `fr` da busca:
-   a 1024 px o Buscar ficava com 26 px e, com o ponto de quebra em 1100 px, com ~90 px
-   logo acima dele; a partir de 1280 px a busca tem mais de 250 px). */
+/* Filtros (Buscar · Função · Situação), aplicados na hora. Abaixo de 576 px a busca
+   ocupa a linha toda e Função e Situação ficam lado a lado. */
 .atribuicoes-filtros {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 220px 180px auto;
+  grid-template-columns: minmax(0, 1.4fr) 220px 180px;
   gap: 10px;
   align-items: end;
 }
@@ -725,20 +782,23 @@ onMounted(carregarTela);
   min-width: 0;
 }
 
-.atribuicoes-filtros-acoes {
+.atribuicoes-filtro-busca {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-direction: column;
+  gap: 6px;
 }
 
-@media (max-width: 1279.98px) {
-  .atribuicoes-filtros {
-    grid-template-columns: minmax(0, 1fr) 200px 160px;
-  }
+.acoes-atribuicao {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
 
-  .atribuicoes-filtros-acoes {
-    grid-column: 1 / -1;
-  }
+/* Os botões da linha não encolhem: com a ação única como botão direto (ajuste de
+   14/12/2026), o "Editar" chegava a virar "Edi". */
+.acoes-atribuicao > * {
+  flex-shrink: 0;
 }
 
 .atribuicao-form-linha {
@@ -756,7 +816,14 @@ onMounted(carregarTela);
 }
 
 @media (max-width: 575.98px) {
-  .atribuicoes-filtros,
+  .atribuicoes-filtros {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .atribuicoes-filtro-busca {
+    grid-column: 1 / -1;
+  }
+
   .atribuicao-form-linha--tres,
   .atribuicao-form-linha--duas {
     grid-template-columns: minmax(0, 1fr);
