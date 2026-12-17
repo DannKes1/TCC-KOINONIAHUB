@@ -3908,3 +3908,199 @@ turmas Adolescentes e Jovem, celular iPhone 16 a 393 px), executados pelo autor 
 
 O print `RNF-32.5-aviso-observacao-painel.png`, com o texto anterior da dica, continua como prova da
 entrega 6b.
+
+## Revisão das telas antes da banca: maquetes aprovadas, testes manuais e correções (13 a 17/12/2026)
+
+**Escopo.** As maquetes das telas aprovadas pelo autor em 13/12/2026 foram aplicadas em todas as áreas do sistema:
+- Relatórios EBD
+- Turmas EBD e Página da Turma, com as abas Alunos, Matérias, Aulas e Atribuições
+- Pessoas e Usuários, com os diálogos
+- Chamada e Presenças da aula
+- menu lateral e cabeçalho
+- Minha frequência, Minhas Turmas, Meus Dados e Igreja
+- telas públicas.
+
+Peças comuns:
+- botão de ações que só abre o menu com duas ou mais ações (a ação de perigo fica sempre no menu)
+- campo obrigatório com asterisco e a legenda "Campos com * são obrigatórios."
+- confirmação antes de inativar ou encerrar, também pelo Editar onde ele é o único caminho
+- nenhuma tabela rola para o lado a partir de 1366 px.
+
+Na API houve duas mudanças, sem migração de banco:
+- a senha com espaço no começo ou no fim é recusada com 400 e mensagem (RF1, RF13, RF40)
+- a lista de alunos da turma traz a data de saída da matrícula inativa (campo novo, RF29).
+
+O texto do Termo de Uso e Sigilo não mudou, só a apresentação. Os prints anteriores a 13/12/2026 mostram a interface
+antiga.
+
+- **Turmas EBD e Página da Turma (RF17 a RF20, CSU17).**
+  - A situação da turma e da matéria muda só pela ação da linha, com confirmação. Os diálogos de Nova e Editar não
+    têm a caixa "Ativa", e a turma e a matéria novas nascem ativas.
+  - Pelo endereço, o Professor que abre Turmas EBD vai para Minhas Turmas, sem aviso. O perfil Usuário continua indo
+    para Minhas Turmas com o aviso de sem permissão.
+  - O cabeçalho da turma mostra alunos ativos, aulas em aberto e matérias. A equipe fica na linha de baixo.
+- **Aba Alunos (RF27 a RF29).** A matrícula inativa mostra a etiqueta "Inativa" e, abaixo, "Saiu em dd/mm/aaaa", na
+  tabela e no cartão.
+- **Aba Aulas (RF33, RF45).** "Reabrir aula" fica no menu e "Excluir aula" aparece em vermelho. "Ver presenças
+  registradas" aparece só na aula Em aberto. Ela não aparece na aula Não realizada, que nunca tem presenças: a API só
+  marca Não realizada sem registro e só grava chamada em aula Em aberto.
+- **Pessoas e Usuários (RF9, RF14, RF43).**
+  - Inativar pelo Editar pede confirmação. A mensagem da pessoa diz que as matrículas e as atribuições ativas são
+    encerradas com a data de hoje e, se ela tiver conta, que a conta também é inativada.
+  - Na coluna Acesso, "Ainda não criou a senha" fica só para a conta sem aceite do Termo. A conta que já tem senha e
+    tem um link pendente mostra "Link de acesso pendente".
+- **Consulta do Termo (RF42, RF43).** Quem já aceitou consulta o Termo em Meus Dados, numa página do sistema com o
+  aceite (versão, data, hora e meio), a igreja e o canal para dúvidas. O texto aparece inteiro, em parágrafos e com a
+  lista numerada alinhada. O aceite pendente continua na tela de entrada.
+- **Defeitos achados nos testes manuais e corrigidos antes do commit:**
+  - o botão "Alterar" dos critérios do Acompanhamento empurrava os filtros (os critérios ficam sempre à vista, numa
+    grade alinhada)
+  - a impressão do Acompanhamento cortava a coluna Motivos (impressão em uma coluna só)
+  - o cartão do aluno no Acompanhamento espremia o nome (a etiqueta "Saiu em" desceu para a linha de baixo)
+  - o menu das turmas repetia atalhos para a Página da Turma (saíram Alunos, Matérias, Aulas e Atribuições)
+  - as abas Aulas e Alunos rolavam para o lado a 1366 px (ação principal e menu, com "Histórico" em rótulo curto)
+  - o Editar inativava sem confirmação (confirmação igual à da ação do menu)
+  - a caixa "Ativa" se repetia nos diálogos de turma e de matéria (saiu)
+  - a rota /departamentos ficava aberta ao Professor (vai para Minhas Turmas)
+  - a aba Alunos não tinha a data de saída (campo novo na API)
+  - a etiqueta "Ainda não criou a senha" aparecia em conta que já tinha senha (regra pelo aceite do Termo)
+  - a Chamada abria um bloco branco na célula vizinha ao abrir a observação (a célula acompanha a altura da linha)
+  - a consulta do Termo ficava na moldura das telas públicas (página do sistema, dentro de Meus Dados)
+  - o link inválido do primeiro acesso deixava a marca alta e o cartão solto no celular (marca compacta e cartão logo
+    abaixo, como no login)
+
+**Validação automatizada (17/12/2026), partindo de xUnit 316, Vitest 364 em 55 arquivos e Playwright 26 (13/12):**
+
+- `dotnet build --no-incremental`: 0 avisos, 0 erros. `dotnet test`: **324 aprovados**. Testes novos:
+  - `RF1_RF13_RF40_SenhaSemEspacoTests` (7 casos)
+  - `RF27_MatriculaTests.ListarAlunos_MatriculaInativa_TrazDataSaida_AtivaSemData` (data de saída na lista de alunos).
+- `vue-tsc -b`: limpo.
+- `npm run test`: 60 arquivos, **481 casos**. Arquivos novos:
+  - `senha.spec`
+  - `textoTermo.spec`
+  - `PaginaTermoConsulta.spec`
+  - `InlineMessage.spec`
+  - `BarraAcoesFixa.spec`
+
+  Também há casos novos nos specs das telas citadas abaixo.
+- `npm run build`: ok.
+- `npm run test:e2e`: **31 aprovados** (12 `chromium` + 19 `mobile`). Casos novos:
+  - E2E-M3: tabelas a 1366 px sem rolagem lateral, com matrícula, atribuição, matéria, pessoa e conta inativas de
+    nomes longos
+  - E2E-M3: página com até 1600 px a 1920 e 2560 px, e a consulta do Termo igual ao texto da API
+  - E2E-M3: login com a marca na metade da janela e o slogan em uma linha
+  - E2E-04: altura da célula vizinha na Chamada com a observação aberta
+  - E2E-03: link inválido no celular
+  - E2E-05: Professor em /departamentos
+  - E2E-09: confirmação ao inativar pessoa.
+
+Nestas correções, o teste foi conferido retirando a correção, e o caso reprovou:
+- rolagem lateral das abas Aulas e Alunos a 1366 px
+- Editar que inativava sem confirmação, em atribuição, pessoa e conta
+- rota /departamentos aberta ao Professor
+- data de saída na lista de alunos
+- etiqueta "Ainda não criou a senha"
+- bloco branco na Chamada
+- proporção da marca nas telas públicas.
+
+**Testes manuais (ambiente local, perfil `https` + `npm run dev`, contas de exemplo, celular iPhone 16 a 393 px),
+executados pelo autor entre 14 e 17/12/2026:**
+
+- Com print, uma verificação por arquivo, na lista abaixo ✔
+- Sem print:
+  - confirmação ao encerrar atribuição pelo Editar ✔
+  - Professor redirecionado de /departamentos para Minhas Turmas ✔
+  - senha com espaço no fim recusada no Novo usuário ✔
+  - critério alterado mudando a lista do Acompanhamento ✔
+  - Ranking e CSV do Resumo do dia ✔
+  - prévia de impressão ✔
+  - busca de turma só pelo nome ✔
+  - senhas diferentes no primeiro acesso ✔
+  - link já usado ✔
+  - link incompleto ✔
+
+**Prints (`docs/evidencias/`, 62 arquivos, os de celular a 393 px), cada um com o teste automatizado que prova o que
+ele mostra:**
+
+Relatórios EBD (RF35 a RF38, CSU15, CSU21)
+- `RF35-relatorios-abas-filtros.png`: abas e filtros no computador. `PaginaRelatoriosEbd.spec`, E2E-M5
+- `RF35-relatorios-professor-tres-abas-393.png`: o Professor vê três abas. `PaginaRelatoriosEbd.spec`, E2E-05
+- `RF36-acompanhamento-criterios.png`: critérios de alerta sempre à vista, em grade. `PaginaRelatoriosEbd.spec`
+- `RF36-acompanhamento-sem-aulas.png`: sem aula Consolidada no período, sem o botão Imprimir.
+  `PaginaRelatoriosEbd.spec`
+- `RF38-resumo-dia-novo.png`: Resumo do dia. `PaginaRelatoriosEbd.spec`
+- `RNF-responsividade-relatorios-abas-393.png` e `RNF-responsividade-relatorios-cartoes-393.png`: abas e cartões no
+  celular, sem rolagem lateral. E2E-M5
+
+Turmas EBD e Página da Turma (RF17 a RF29, RF33, RF45, CSU08, CSU09, CSU17, CSU18)
+- `RF17-turmas-ebd-computador.png`: Abrir turma e o menu com Editar e Inativar. `PaginaDepartamentosLista.spec`,
+  E2E-M3 (1366 px)
+- `RF17-nova-turma-dialogo.png` e `RF17-editar-turma-dialogo.png`: "Nome *", legenda e sem a caixa "Ativa".
+  `PaginaDepartamentosLista.spec`, E2E-M4
+- `RF20-turmas-ebd-celular-393.png`: cartões das turmas. `PaginaDepartamentosLista.spec`, E2E-M4
+- `RNF-21.4-departamentos-usuario-aviso-393.png`: perfil Usuário em Turmas EBD volta a Minhas Turmas com o aviso.
+  `rotas.spec`, `guardas.spec`
+- `RF20-pagina-turma-computador.png`: cabeçalho da turma e abas. `PaginaTurma.spec`, E2E-M5
+- `RF20-pagina-turma-professor-393.png`: o Professor sem a aba Atribuições. `PaginaTurma.spec`, E2E-05
+- `RF20-turma-alunos-computador.png`: aba Alunos sem rolagem lateral. `PaginaMatriculasTurma.spec`, E2E-M3 (1366 px)
+- `RF20-turma-alunos-celular-393.png`: cartões dos alunos. `PaginaMatriculasTurma.spec`, E2E-M1
+- `RF20-turma-alunos-saida.png`: "Inativa" e "Saiu em". `RF27_MatriculaTests`, `PaginaMatriculasTurma.spec`, E2E-M3
+- `RF20-turma-sem-aulas-393.png`: turma sem aula. `PaginaAulasTurma.spec`
+- `RF21-atribuicoes-computador.png` e `RF21-atribuicoes-celular-393.png`: atribuições, Encerrar no menu.
+  `PaginaAtribuicoesDepartamento.spec`, E2E-M3
+- `RF22-turma-materias-computador.png` e `RF22-turma-materias-celular-393.png`: matérias, Inativar no menu e Ativar
+  como botão. `PaginaMateriasTurma.spec`, E2E-M1
+- `UI-aulas-menu-acoes.png`: "Reabrir aula" no menu e "Excluir aula" em vermelho. `PaginaAulasTurma.spec`,
+  `MenuAcoes.spec`
+- `UI-aulas-tabela-sem-rolagem-lateral.png`: aba Aulas a 1366 px. E2E-M3
+- `CSU08-nova-materia.png`: diálogo Nova matéria. `PaginaMateriasTurma.spec`, E2E-M4
+- `CSU09-nova-aula.png`: diálogo Nova aula preenchido. `PaginaAulasTurma.spec`, E2E-04
+
+Pessoas (RF7 a RF12, RF34, RF41, CSU13, CSU14, CSU16)
+- `RF7-pessoas-computador.png` e `RF7-pessoas-celular-393.png`: lista e cartões. `PaginaPessoasLista.spec`, E2E-M2
+- `RF7-nova-pessoa-dialogo.png`: diálogo Nova pessoa. `PaginaPessoasLista.spec`, E2E-M4
+- `RF9-inativar-pessoa-confirmacao.png`: confirmação com as consequências. `PaginaPessoasLista.spec`, E2E-09
+- `RF12-parentescos-computador.png`: parentescos. `TabelaParentescos.spec`
+- `RF34-historico-presencas-computador.png`: histórico de presenças da pessoa. `DialogHistoricoPresencas.spec`,
+  E2E-M4
+- `RF41-importar-passos.png`: importação em passos. `DialogImportarPessoas.spec`, E2E-07
+
+Usuários (RF13, RF14, RF43, CSU19, CSU20)
+- `RF13-novo-usuario.png`: diálogo Novo usuário. `PaginaUsuariosLista.spec`, `RF1_RF13_RF40_SenhaSemEspacoTests`
+- `RF14-inativar-conta-confirmacao.png`: confirmação ao inativar a conta. `PaginaUsuariosLista.spec`
+- `RF43-usuarios-acesso-computador.png`: coluna Acesso com uma etiqueta e o aceite. `termoUsuario.spec`,
+  `PaginaUsuariosLista.spec`
+- `RF43-usuarios-celular-393.png`: cartões das contas. `PaginaUsuariosLista.spec`, E2E-M3
+- `CSU20-aviso-link-nao-enviado.png`: aviso do link não enviado, "gere outro em Gerar link de acesso".
+  `PaginaUsuariosLista.spec`
+
+Chamada e Presenças (RF32 a RF34, CSU10, CSU11)
+- `RF32-chamada-computador.png`: chamada em duas colunas. `PaginaChamadaAula.spec`, E2E-04
+- `RF32-chamada-celular-393.png`: chamada no celular. E2E-04 (`mobile`), E2E-M1
+- `RF32-chamada-observacao-computador.png`: observação aberta sem bloco branco na vizinha. E2E-04, `LinhaChamada.spec`
+- `RF33-chamada-consolidada-393.png`: chamada Consolidada. `PaginaChamadaAula.spec`, E2E-04
+- `RF34-presencas-computador.png`: presenças da aula. `PaginaPresencasAula.spec`, E2E-06
+
+Menu e cabeçalho
+- `UI-menu-gestao-computador.png`: menu da gestão. `MenuLateral.spec`
+- `UI-menu-aluno-393.png`: menu do aluno. `MenuLateral.spec`, E2E-M1
+- `UI-cabecalho-menu-celular-393.png`: cabeçalho e menu no celular. `MenuLateral.spec`, E2E-M1
+
+Minhas Turmas, Minha frequência, Meus Dados e Igreja (RF4 a RF6, RF44, CSU06, CSU07, CSU24)
+- `RF5-minhas-turmas-computador.png`: Minhas Turmas. `PaginaMinhasTurmas.spec`
+- `RF6-minha-frequencia-aluno-computador.png` e `RF6-minha-frequencia-aluno-393.png`: Minha frequência.
+  `PaginaMinhaFrequencia.spec`, E2E-M1
+- `RF4-meus-dados-aluno-computador.png` e `RF4-meus-dados-celular-393.png`: Meus Dados. `PaginaMeusDados.spec`,
+  E2E-M3
+- `RF44-igreja-computador.png`: Igreja com até 920 px. `PaginaIgreja.spec`, E2E-M3
+
+Telas públicas e Termo (RF2, RF40, RF42, RF43, CSU22)
+- `RF2-login-computador.png` e `RF2-login-marca-computador.png`: login e marca com metade da janela. E2E-M3
+- `RF2-login-celular-393.png`: login no celular. E2E-03 (a mesma moldura a 360 px)
+- `CSU22-primeiro-acesso.png`: primeiro acesso. `PaginaPrimeiroAcesso.spec`, E2E-03
+- `CSU22-link-nao-vale-393.png`: link que não vale mais, marca compacta e cartão logo abaixo. E2E-03
+- `RF40-senha-espaco-nas-pontas.png`: senha com espaço nas pontas recusada. `senha.spec`,
+  `RF1_RF13_RF40_SenhaSemEspacoTests`, `PaginaPrimeiroAcesso.spec`
+- `RF42-termo-pendente-computador.png`: aceite pendente na tela de entrada. `TermoUsoSigilo.spec`, E2E-02
+- `RF42-termo-consulta-computador.png`, `RF42-termo-consulta-lista.png` e `RF42-termo-consulta-393.png`: consulta do
+  Termo dentro de Meus Dados. `PaginaTermoConsulta.spec`, `textoTermo.spec`, E2E-M3
