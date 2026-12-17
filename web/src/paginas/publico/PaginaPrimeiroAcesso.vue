@@ -12,11 +12,13 @@ import type { TermoVigenteVM } from "../../aplicacao/modelos/dtos";
 
 import TermoUsoSigilo from "../../components/termo/TermoUsoSigilo.vue";
 
-import logoIPB2 from "../../assets/LOGOIPB2.png";
+import MolduraPublica from "../../components/ui/MolduraPublica.vue";
+import FieldError from "../../components/ui/FieldError.vue";
+import LegendaObrigatorio from "../../components/ui/LegendaObrigatorio.vue";
 
-import InputText from "primevue/inputtext";
 import Password from "primevue/password";
 import Button from "primevue/button";
+import { MENSAGEM_SENHA_ESPACO_NAS_PONTAS, temEspacoNasPontas } from "../../aplicacao/dominio/senha";
 
 const route = useRoute();
 const router = useRouter();
@@ -30,6 +32,10 @@ const concluido = ref(false);
 const salvando = ref(false);
 
 const erro = ref<string>("");
+// R2-PB3: o erro de cada campo fica junto dele (antes todos ficavam acima do botão).
+const erroSenha = ref("");
+const erroConfirmacao = ref("");
+const erroTermo = ref("");
 
 const email = ref<string>("");
 const nomePessoa = ref<string | null>(null);
@@ -86,8 +92,7 @@ onMounted(async () => {
   token.value = typeof bruto === "string" ? bruto.trim() : "";
 
   if (!token.value) {
-    erro.value =
-      "Link incompleto. Abra exatamente o link de convite que você recebeu.";
+    erro.value = "O link está incompleto. Volte à mensagem e toque no link inteiro.";
     validando.value = false;
     return;
   }
@@ -126,40 +131,44 @@ async function validarConvite() {
     conviteValido.value = true;
     await carregarTermo();
   } catch (e: any) {
-    erro.value = extrairMensagem(
-      e,
-      "Convite inválido ou já utilizado. Solicite um novo link ao administrador.",
-    );
+    // R2-PB9: link usado, expirado ou inválido (a API responde 400 ou 404) recebe a frase
+    // para o membro. Outro erro (rede, servidor) fica com a mensagem que vier.
+    const status = e?.response?.status;
+    erro.value =
+      status === 400 || status === 404
+        ? LINK_SEM_VALOR
+        : extrairMensagem(e, "Não foi possível conferir o link. Tente de novo.");
   } finally {
     validando.value = false;
   }
 }
 
-function validarFormulario(): string {
-  if (!novaSenha.value.trim()) return "Informe a nova senha.";
-  if (novaSenha.value.trim().length < 6)
-    return "A senha deve ter no mínimo 6 caracteres.";
-  if (novaSenha.value.trim() !== confirmarSenha.value.trim())
-    return "A confirmação da senha não confere.";
+const LINK_SEM_VALOR =
+  "Este link não vale mais. Ele já foi usado ou passou do prazo. Peça um novo link à secretaria da igreja.";
+
+function validarFormulario(): boolean {
+  erroSenha.value = "";
+  erroConfirmacao.value = "";
+  erroTermo.value = "";
+  if (!novaSenha.value.trim()) erroSenha.value = "Informe a nova senha.";
+  else if (temEspacoNasPontas(novaSenha.value)) erroSenha.value = MENSAGEM_SENHA_ESPACO_NAS_PONTAS;
+  else if (novaSenha.value.length < 6) erroSenha.value = "A senha deve ter no mínimo 6 caracteres.";
+  else if (novaSenha.value !== confirmarSenha.value) erroConfirmacao.value = "As senhas não são iguais.";
   if (!termo.value || (!aceiteVigente.value && !aceiteTermo.value))
-    return "É necessário aceitar o Termo de Uso e Sigilo para concluir.";
-  return "";
+    erroTermo.value = "É necessário aceitar o Termo de Uso e Sigilo para concluir.";
+  return !erroSenha.value && !erroConfirmacao.value && !erroTermo.value;
 }
 
 async function definirSenha() {
   erro.value = "";
 
-  const msg = validarFormulario();
-  if (msg) {
-    erro.value = msg;
-    return;
-  }
+  if (!validarFormulario()) return;
 
   salvando.value = true;
   try {
     await ativarPrimeiroAcessoApi({
       Token: token.value,
-      NovaSenha: novaSenha.value.trim(),
+      NovaSenha: novaSenha.value,
       ...(aceiteVigente.value ? {} : { AceiteTermoVersao: termo.value!.versao }),
     });
     concluido.value = true;
@@ -179,29 +188,12 @@ function irParaLogin() {
 </script>
 
 <template>
-  <div class="login-container">
-    <div class="login-marca">
-      <div class="login-marca-conteudo">
-        <img :src="logoIPB2" alt="IPB" class="login-logo" />
-        <h1 class="login-marca-titulo">KoinoniaHub</h1>
-        <p class="login-marca-slogan">
-          "Corpo vivo de Cristo vivendo em família"
-        </p>
-        <div class="login-marca-separador"></div>
-        <p class="login-marca-descricao">
-          Sistema de Gestão da Escola Bíblica Dominical
-        </p>
-      </div>
-    </div>
-
-    <div class="login-formulario-area">
-      <div class="login-formulario-card">
+  <!-- Revisão de usabilidade (13/12/2026), R2-PB1 a R2-PB4, R2-PB9: fala com o membro (não
+       com quem fez o sistema), o e-mail de entrada inteiro como texto, a regra da senha sob
+       o campo e o erro junto do campo que errou. -->
+  <MolduraPublica :largura="560">
         <div class="login-form-header">
-          <h2 class="login-form-titulo">Definir senha de acesso</h2>
-          <p class="login-form-subtitulo">
-            Esta tela serve para o primeiro acesso e para a redefinição de senha,
-            sempre pelo link enviado pelo administrador.
-          </p>
+          <h2 class="login-form-titulo">Crie sua senha</h2>
         </div>
 
         <!-- Sessão aberta no navegador: sair antes de ativar (CSU22) -->
@@ -232,10 +224,10 @@ function irParaLogin() {
         <!-- Validando o convite -->
         <div v-else-if="validando" class="estado-central">
           <i class="pi pi-spin pi-spinner estado-icone"></i>
-          <p class="estado-texto">Validando o convite...</p>
+          <p class="estado-texto">Validando o link...</p>
         </div>
 
-        <!-- Convite inválido / expirado -->
+        <!-- Link inválido ou expirado -->
         <div v-else-if="!conviteValido && !concluido" class="login-campos">
           <p class="login-erro">{{ erro }}</p>
           <Button
@@ -269,37 +261,33 @@ function irParaLogin() {
         <!-- Formulário de definição de senha -->
         <div v-else class="login-campos">
           <p class="saudacao">
-            Olá<strong>{{ nomePessoa ? `, ${nomePessoa}` : "" }}</strong
-            >! Este link foi gerado pelo administrador para você. Escolha uma
-            senha pessoal para concluir.
+            Olá<strong>{{ nomePessoa ? `, ${nomePessoa}` : "" }}</strong>! Crie sua senha para
+            entrar no KoinoniaHub, o sistema da Escola Bíblica Dominical da igreja.
           </p>
 
-          <div class="login-campo">
-            <label class="login-label" for="primeiro-acesso-email">E-mail de acesso</label>
-            <InputText
-              id="primeiro-acesso-email"
-              :modelValue="email"
-              disabled
-              class="login-input"
-            />
-          </div>
+          <p class="primeiro-acesso-email" data-testid="primeiro-acesso-email">
+            Você vai entrar com o e-mail: <strong>{{ email }}</strong>
+          </p>
+
+          <LegendaObrigatorio />
 
           <div class="login-campo">
             <label class="login-label" for="primeiro-acesso-senha">Nova senha *</label>
             <Password
               v-model="novaSenha"
               inputId="primeiro-acesso-senha"
-              placeholder="Mínimo de 6 caracteres"
               toggleMask
               :feedback="false"
               :inputStyle="{ width: '100%' }"
               style="width: 100%"
               @keyup.enter="definirSenha"
             />
+            <small class="login-dica" data-testid="primeiro-acesso-regra-senha">Mínimo de 6 caracteres.</small>
+            <FieldError data-testid="primeiro-acesso-erro-senha" :texto="erroSenha" />
           </div>
 
           <div class="login-campo">
-            <label class="login-label" for="primeiro-acesso-confirmar">Confirmar nova senha *</label>
+            <label class="login-label" for="primeiro-acesso-confirmar">Confirmar senha *</label>
             <Password
               v-model="confirmarSenha"
               inputId="primeiro-acesso-confirmar"
@@ -310,6 +298,7 @@ function irParaLogin() {
               style="width: 100%"
               @keyup.enter="definirSenha"
             />
+            <FieldError data-testid="primeiro-acesso-erro-confirmacao" :texto="erroConfirmacao" />
           </div>
 
           <TermoUsoSigilo
@@ -321,11 +310,12 @@ function irParaLogin() {
             :aceite-dispensado="aceiteVigente"
             aviso-aceite
           />
+          <FieldError data-testid="primeiro-acesso-erro-termo" :texto="erroTermo" />
 
           <small v-if="erro" class="login-erro">{{ erro }}</small>
 
           <Button
-            label="Definir senha e concluir"
+            label="Criar senha"
             icon="pi pi-check"
             class="login-botao"
             data-testid="primeiro-acesso-concluir"
@@ -334,129 +324,12 @@ function irParaLogin() {
             @click="definirSenha"
           />
 
-          <small class="login-ajuda">
-            A senha deve ter no mínimo 6 caracteres. Ela é pessoal e não fica
-            visível para o administrador.
-          </small>
+          <small class="login-ajuda">Sua senha é pessoal. Ninguém da igreja consegue ver.</small>
         </div>
-
-        <div class="login-rodape">Igreja Presbiteriana do Brasil © 2026</div>
-      </div>
-    </div>
-  </div>
+  </MolduraPublica>
 </template>
 
 <style scoped>
-.login-container {
-  display: flex;
-  min-height: 100vh;
-}
-
-.login-marca {
-  flex: 1;
-  background: linear-gradient(
-    160deg,
-    var(--ipb-verde-escuro, #1a3b25) 0%,
-    var(--ipb-verde, #234f32) 100%
-  );
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px;
-  /* Corretiva G3: numa janela baixa o formulário é mais alto que a tela; a marca fica
-     fixa e só o formulário rola (mesma regra do Cadastro Inicial). */
-  position: sticky;
-  top: 0;
-  align-self: flex-start;
-  min-height: 100vh;
-  overflow: hidden;
-}
-
-.login-marca::before {
-  content: "";
-  position: absolute;
-  top: -30%;
-  right: -20%;
-  width: 500px;
-  height: 500px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.login-marca::after {
-  content: "";
-  position: absolute;
-  bottom: -20%;
-  left: -10%;
-  width: 400px;
-  height: 400px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.login-marca-conteudo {
-  text-align: center;
-  color: #fff;
-  position: relative;
-  z-index: 1;
-  max-width: 360px;
-}
-
-.login-logo {
-  width: 120px;
-  height: auto;
-  margin-bottom: 28px;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3));
-}
-
-.login-marca-titulo {
-  font-family: var(--font-display, Georgia);
-  font-size: 32px;
-  font-weight: 900;
-  letter-spacing: 0.5px;
-  margin-bottom: 12px;
-}
-
-.login-marca-slogan {
-  font-family: var(--font-display, Georgia);
-  font-style: italic;
-  font-size: 15px;
-  opacity: 0.8;
-  line-height: 1.5;
-}
-
-.login-marca-separador {
-  width: 60px;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.3);
-  margin: 24px auto;
-}
-
-.login-marca-descricao {
-  font-size: 13px;
-  opacity: 0.55;
-  letter-spacing: 0.3px;
-}
-
-/* ── Lado direito ── */
-.login-formulario-area {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px;
-  background: var(--ipb-cinza-bg, #f7f7f7);
-}
-
-.login-formulario-card {
-  width: 100%;
-  max-width: 520px;
-  background: var(--ipb-branco, #fff);
-  border-radius: var(--radius-md, 10px);
-  padding: 40px 36px;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
-  border: 1px solid var(--ipb-cinza-borda, #e2e2e2);
-}
 
 .login-form-header {
   margin-bottom: 32px;
@@ -487,8 +360,9 @@ function irParaLogin() {
   gap: 6px;
 }
 
+/* R2-PB7: rótulos de 14 px, como nas telas internas. */
 .login-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ipb-cinza, #4d4d4d);
 }
@@ -516,14 +390,6 @@ function irParaLogin() {
   color: var(--ipb-cinza-claro, #7a7a7a);
   text-align: center;
   line-height: 1.5;
-}
-
-.login-rodape {
-  margin-top: 32px;
-  text-align: center;
-  font-size: 11px;
-  color: var(--ipb-cinza-claro, #7a7a7a);
-  opacity: 0.7;
 }
 
 /* ── Estados: validando / concluído ── */
@@ -568,38 +434,16 @@ function irParaLogin() {
   margin: 0;
 }
 
-@media (max-width: 768px) {
-  .login-container {
-    flex-direction: column;
-  }
-
-  .login-marca {
-    padding: 36px 24px;
-    /* relative (não static): mantém o recorte dos círculos decorativos. */
-    position: relative;
-    align-self: auto;
-    min-height: auto;
-  }
-
-  .login-logo {
-    width: 80px;
-    margin-bottom: 16px;
-  }
-
-  .login-marca-titulo {
-    font-size: 24px;
-  }
-
-  .login-marca-separador {
-    margin: 16px auto;
-  }
-
-  .login-formulario-area {
-    padding: 24px;
-  }
-
-  .login-formulario-card {
-    padding: 28px 24px;
-  }
+.primeiro-acesso-email {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  color: var(--ipb-cinza, #4d4d4d);
 }
+
+.login-dica {
+  font-size: 13px;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
 </style>

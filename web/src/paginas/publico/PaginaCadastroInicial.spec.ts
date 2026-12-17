@@ -23,13 +23,15 @@ vi.mock("../../aplicacao/servicos/authServico", () => ({
   registrarAdminApi: vi.fn(),
 }));
 
+// Revisão de usabilidade (13/12/2026), R2-PB8: os placeholders que repetiam o rótulo saíram
+// (o obrigatório é o asterisco com a legenda, decisão G), "Estado (UF)" como em Igreja.
 const campos = [
-  { id: "cadastro-nome-igreja", rotulo: "Nome da igreja *", placeholder: "Nome da Igreja" },
-  { id: "cadastro-cidade", rotulo: "Cidade", placeholder: "Cidade (opcional)" },
-  { id: "cadastro-estado", rotulo: "Estado", placeholder: "Estado (opcional)" },
-  { id: "cadastro-email-igreja", rotulo: "E-mail da igreja", placeholder: "E-mail da igreja (opcional)" },
-  { id: "cadastro-nome-admin", rotulo: "Nome do administrador *", placeholder: "Nome do Administrador" },
-  { id: "cadastro-email-admin", rotulo: "E-mail do administrador *", placeholder: "E-mail do Administrador" },
+  { id: "cadastro-nome-igreja", rotulo: "Nome da igreja *", placeholder: undefined },
+  { id: "cadastro-cidade", rotulo: "Cidade", placeholder: undefined },
+  { id: "cadastro-estado", rotulo: "Estado (UF)", placeholder: undefined },
+  { id: "cadastro-email-igreja", rotulo: "E-mail da igreja", placeholder: undefined },
+  { id: "cadastro-nome-admin", rotulo: "Nome do administrador *", placeholder: undefined },
+  { id: "cadastro-email-admin", rotulo: "E-mail do administrador *", placeholder: undefined },
   { id: "cadastro-senha-admin", rotulo: "Senha *", placeholder: "Senha" },
 ];
 
@@ -65,7 +67,7 @@ describe("PaginaCadastroInicial (RF1, rótulos dos campos)", () => {
     vi.mocked(registrarAdminApi).mockReset();
   });
 
-  it("cada campo tem um <label for> ligado ao input pelo id, e o placeholder continua", async () => {
+  it("cada campo tem um <label for> ligado ao input pelo id, sem placeholder que repete o rótulo", async () => {
     const wrapper = await montar();
 
     for (const campo of campos) {
@@ -96,7 +98,7 @@ describe("PaginaCadastroInicial (RF1, rótulos dos campos)", () => {
     const wrapper = await montar();
 
     expect(wrapper.find('[data-testid="termo-aceite-obrigatorio"]').text()).toBe(
-      "O aceite do termo é obrigatório para concluir.",
+      "Marque a caixa acima para continuar.",
     );
     expect(wrapper.find('[data-testid="cadastro-concluir"]').attributes("disabled")).toBeDefined();
 
@@ -185,6 +187,23 @@ describe("PaginaCadastroInicial (RF1, rótulos dos campos)", () => {
   // CSU01 FA1, erro da API (400 por campo, com a chave do DTO aninhado): a mensagem fica junto
   // ao campo, e a linha acima do botão continua visível, porque o campo pode estar fora da
   // janela de quem clicou em Concluir.
+  it("senha com espaço nas pontas: mensagem junto ao campo e a API não é chamada", async () => {
+    const wrapper = await montar();
+
+    await wrapper.find('[data-testid="cadastro-nome-igreja"]').setValue("Igreja Central");
+    await wrapper.find('[data-testid="cadastro-nome-admin"]').setValue("Daniel");
+    await wrapper.find('[data-testid="cadastro-email-admin"]').setValue("daniel@teste.com");
+    await wrapper.find('[data-testid="cadastro-senha-admin"]').setValue(" segredo1");
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+    await flushPromises();
+    await wrapper.find('[data-testid="cadastro-concluir"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("A senha não pode começar nem terminar com espaço.");
+    expect(registrarAdminApi).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("400 da API por campo: mensagem junto ao e-mail da igreja e linha geral acima do botão", async () => {
     vi.mocked(registrarAdminApi).mockRejectedValueOnce({
       response: { status: 400, data: { errors: { "Igreja.Email": ["Informe um e-mail válido."] } } },
@@ -221,3 +240,23 @@ describe("PaginaCadastroInicial (RF1, rótulos dos campos)", () => {
     wrapper.unmount();
   });
 });
+
+// Revisão de usabilidade (13/12/2026), R2-PB8: a tela diz quem a usa, a legenda do
+// obrigatório, as dicas e o rodapé novo.
+describe("PaginaCadastroInicial — textos da revisão de usabilidade", () => {
+  it("subtítulo, legenda, dicas, Concluir cadastro e Já tenho conta", async () => {
+    const wrapper = await montar();
+    expect(wrapper.get('[data-testid="cadastro-subtitulo"]').text()).toContain("Use esta tela uma vez só");
+    expect(wrapper.get('[data-testid="legenda-obrigatorio"]').text()).toBe("Campos com * são obrigatórios.");
+    expect(wrapper.get('[data-testid="cadastro-email-igreja-dica"]').text()).toBe(
+      "Aparece no Termo de Uso como contato para dúvidas sobre dados pessoais.",
+    );
+    expect(wrapper.get('[data-testid="cadastro-regra-senha"]').text()).toBe("Mínimo de 6 caracteres.");
+    expect(wrapper.get('[data-testid="cadastro-concluir"]').text()).toContain("Concluir cadastro");
+    expect(wrapper.text()).toContain("Já tenho conta");
+    expect(wrapper.text()).toContain("Dados da igreja");
+    expect(wrapper.get('[data-testid="moldura-rodape"]').text()).toBe("KoinoniaHub © 2026");
+    wrapper.unmount();
+  });
+});
+

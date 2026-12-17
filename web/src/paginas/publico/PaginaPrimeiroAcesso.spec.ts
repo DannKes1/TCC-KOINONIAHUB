@@ -69,7 +69,7 @@ describe("PaginaPrimeiroAcesso — convite, termo e senha (RF40, RNF 42.1)", () 
   it("sem token: informa link incompleto e não consulta a API", async () => {
     const wrapper = await montar("");
 
-    expect(wrapper.text()).toContain("Link incompleto. Abra exatamente o link de convite que você recebeu.");
+    expect(wrapper.text()).toContain("O link está incompleto. Volte à mensagem e toque no link inteiro.");
     expect(validarPrimeiroAcessoApi).not.toHaveBeenCalled();
 
     wrapper.unmount();
@@ -79,9 +79,12 @@ describe("PaginaPrimeiroAcesso — convite, termo e senha (RF40, RNF 42.1)", () 
     const wrapper = await montar("?token=abc");
 
     expect(validarPrimeiroAcessoApi).toHaveBeenCalledWith("abc");
-    expect((wrapper.find("input#primeiro-acesso-email").element as HTMLInputElement).value).toBe("maria@teste.com");
+    // Revisão de usabilidade (13/12/2026), R2-PB2: o e-mail de entrada como texto inteiro.
+    expect(wrapper.get('[data-testid="primeiro-acesso-email"]').text()).toBe(
+      "Você vai entrar com o e-mail: maria@teste.com",
+    );
     expect(wrapper.find('[data-testid="termo-aceite-obrigatorio"]').text()).toBe(
-      "O aceite do termo é obrigatório para concluir.",
+      "Marque a caixa acima para continuar.",
     );
     expect(wrapper.find('[data-testid="primeiro-acesso-concluir"]').attributes("disabled")).toBeDefined();
 
@@ -104,7 +107,8 @@ describe("PaginaPrimeiroAcesso — convite, termo e senha (RF40, RNF 42.1)", () 
     await flushPromises();
 
     expect(ativarPrimeiroAcessoApi).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("A confirmação da senha não confere.");
+    // R2-PB3: o erro fica junto do campo Confirmar senha.
+    expect(wrapper.get('[data-testid="primeiro-acesso-erro-confirmacao"]').text()).toBe("As senhas não são iguais.");
 
     await wrapper.find("input#primeiro-acesso-confirmar").setValue("segredo1");
     await wrapper.find('[data-testid="primeiro-acesso-concluir"]').trigger("click");
@@ -120,6 +124,26 @@ describe("PaginaPrimeiroAcesso — convite, termo e senha (RF40, RNF 42.1)", () 
     wrapper.unmount();
   });
 
+  it("senha com espaço no fim é recusada sem chamar a API; com espaço no meio vai como foi digitada", async () => {
+    const wrapper = await montar("?token=abc");
+    await wrapper.find('input[type="checkbox"]').setValue(true);
+
+    await wrapper.find("input#primeiro-acesso-senha").setValue("segredo1 ");
+    await wrapper.find("input#primeiro-acesso-confirmar").setValue("segredo1 ");
+    await wrapper.find('[data-testid="primeiro-acesso-concluir"]').trigger("click");
+    await flushPromises();
+    expect(ativarPrimeiroAcessoApi).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("A senha não pode começar nem terminar com espaço.");
+
+    await wrapper.find("input#primeiro-acesso-senha").setValue("segredo 1");
+    await wrapper.find("input#primeiro-acesso-confirmar").setValue("segredo 1");
+    await wrapper.find('[data-testid="primeiro-acesso-concluir"]').trigger("click");
+    await flushPromises();
+    expect(ativarPrimeiroAcessoApi).toHaveBeenCalledWith({ Token: "abc", NovaSenha: "segredo 1", AceiteTermoVersao: "1.0" });
+
+    wrapper.unmount();
+  });
+
   // Entrega G (CSU20): conta que já aceitou a versão vigente redefine a senha sem
   // a caixa; o termo continua visível, com o aviso, e a ativação vai sem a versão.
   it("conta com aceite vigente: sem caixa, com o aviso, conclui sem aceite e envia sem a versão do termo", async () => {
@@ -130,7 +154,7 @@ describe("PaginaPrimeiroAcesso — convite, termo e senha (RF40, RNF 42.1)", () 
     });
     const wrapper = await montar("?token=abc");
 
-    expect(wrapper.text()).toContain("Definir senha de acesso");
+    expect(wrapper.text()).toContain("Crie sua senha");
     expect(wrapper.find('[data-testid="termo-texto"]').exists()).toBe(true);
     expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="termo-aceite-dispensado"]').text()).toContain(
@@ -206,3 +230,37 @@ describe("PaginaPrimeiroAcesso — sessão aberta no navegador (CSU22)", () => {
     wrapper.unmount();
   });
 });
+
+// Revisão de usabilidade (13/12/2026), R2-PB1, R2-PB3 e R2-PB9: o texto fala com o membro, a
+// regra da senha fica sob o campo e o link que não vale tem a frase para o membro.
+describe("PaginaPrimeiroAcesso — textos para o membro", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(validarPrimeiroAcessoApi).mockClear();
+  });
+
+  it("saudação para o membro, regra da senha sob o campo e rodapé KoinoniaHub", async () => {
+    const wrapper = await montar("?token=abc");
+    expect(wrapper.text()).toContain(
+      "Olá, Maria Souza! Crie sua senha para entrar no KoinoniaHub, o sistema da Escola Bíblica Dominical da igreja.",
+    );
+    expect(wrapper.text()).not.toContain("administrador");
+    expect(wrapper.get('[data-testid="primeiro-acesso-regra-senha"]').text()).toBe("Mínimo de 6 caracteres.");
+    expect(wrapper.text()).toContain("Sua senha é pessoal. Ninguém da igreja consegue ver.");
+    expect(wrapper.get('[data-testid="moldura-rodape"]').text()).toBe("KoinoniaHub © 2026");
+    wrapper.unmount();
+  });
+
+  it("link recusado pela API (400): a frase para o membro, sem a mensagem técnica", async () => {
+    vi.mocked(validarPrimeiroAcessoApi).mockRejectedValueOnce({
+      response: { status: 400, data: { mensagem: "Convite inválido ou já utilizado. Solicite um novo link ao administrador." } },
+    });
+    const wrapper = await montar("?token=abc");
+    expect(wrapper.text()).toContain(
+      "Este link não vale mais. Ele já foi usado ou passou do prazo. Peça um novo link à secretaria da igreja.",
+    );
+    expect(wrapper.text()).not.toContain("Convite inválido");
+    wrapper.unmount();
+  });
+});
+

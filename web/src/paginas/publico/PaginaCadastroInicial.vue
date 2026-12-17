@@ -13,11 +13,13 @@ import FieldError from "../../components/ui/FieldError.vue";
 import TermoUsoSigilo from "../../components/termo/TermoUsoSigilo.vue";
 import { usarFormularioDialogo } from "../../aplicacao/composables/usarFormularioDialogo";
 
-import logoIPB2 from "../../assets/LOGOIPB2.png";
+import MolduraPublica from "../../components/ui/MolduraPublica.vue";
+import LegendaObrigatorio from "../../components/ui/LegendaObrigatorio.vue";
 
 import InputText from "primevue/inputtext";
 import Password from "primevue/password";
 import Button from "primevue/button";
+import { MENSAGEM_SENHA_ESPACO_NAS_PONTAS, temEspacoNasPontas } from "../../aplicacao/dominio/senha";
 
 const router = useRouter();
 const autenticacao = usarAutenticacaoStore();
@@ -91,6 +93,7 @@ function validarLocal(): boolean {
   if (!nomeAdmin.value.trim()) errosLocais.NomeAdmin = "Informe o nome do administrador.";
   if (!emailAdmin.value.trim()) errosLocais.EmailAdmin = "Informe o e-mail do administrador.";
   if (!senhaAdmin.value) errosLocais.SenhaAdmin = "Informe a senha do administrador.";
+  else if (temEspacoNasPontas(senhaAdmin.value)) errosLocais.SenhaAdmin = MENSAGEM_SENHA_ESPACO_NAS_PONTAS;
   else if (senhaAdmin.value.length < 6)
     errosLocais.SenhaAdmin = "A senha deve ter pelo menos 6 caracteres.";
 
@@ -139,33 +142,22 @@ async function concluirCadastro(): Promise<void> {
 </script>
 
 <template>
-  <div class="login-container">
-    <div class="login-marca">
-      <div class="login-marca-conteudo">
-        <img :src="logoIPB2" alt="IPB" class="login-logo" />
-        <h1 class="login-marca-titulo">KoinoniaHub</h1>
-        <p class="login-marca-slogan">
-          "Corpo vivo de Cristo vivendo em família"
-        </p>
-        <div class="login-marca-separador"></div>
-        <p class="login-marca-descricao">
-          Sistema de Gestão da Escola Bíblica Dominical
-        </p>
-      </div>
-    </div>
-
-    <div class="login-formulario-area">
-      <div class="login-formulario-card cadastro-card">
+  <!-- Revisão de usabilidade (13/12/2026), R2-PB8: diz quem usa a tela, rótulos sem
+       repetir o placeholder, dicas sob o e-mail da igreja e a senha, maiúsculas só no início. -->
+  <MolduraPublica :largura="560">
         <div class="login-form-header">
-          <h2 class="login-form-titulo">Cadastro Inicial</h2>
-          <p class="login-form-subtitulo">
-            Crie a igreja e o primeiro usuário administrador.
+          <h2 class="login-form-titulo">Cadastro inicial</h2>
+          <p class="login-form-subtitulo" data-testid="cadastro-subtitulo">
+            Use esta tela uma vez só, para cadastrar a igreja e a sua conta de administrador. As
+            outras pessoas entram depois, pelo link que você gera em Usuários.
           </p>
         </div>
 
         <div class="login-campos">
+          <LegendaObrigatorio />
+
           <section class="cadastro-secao">
-            <h3 class="cadastro-secao-titulo">Dados da Igreja</h3>
+            <h3 class="cadastro-secao-titulo">Dados da igreja</h3>
 
             <div class="cadastro-grade">
               <div class="login-campo cadastro-largo">
@@ -173,7 +165,6 @@ async function concluirCadastro(): Promise<void> {
                 <InputText
                   id="cadastro-nome-igreja"
                   v-model="nomeIgreja"
-                  placeholder="Nome da Igreja"
                   class="login-input"
                   maxlength="200"
                   data-testid="cadastro-nome-igreja"
@@ -189,7 +180,6 @@ async function concluirCadastro(): Promise<void> {
                 <InputText
                   id="cadastro-cidade"
                   v-model="cidade"
-                  placeholder="Cidade (opcional)"
                   class="login-input"
                   maxlength="100"
                   data-testid="cadastro-cidade"
@@ -201,11 +191,10 @@ async function concluirCadastro(): Promise<void> {
               </div>
 
               <div class="login-campo">
-                <label class="login-label" for="cadastro-estado">Estado</label>
+                <label class="login-label" for="cadastro-estado">Estado (UF)</label>
                 <InputText
                   id="cadastro-estado"
                   v-model="estado"
-                  placeholder="Estado (opcional)"
                   class="login-input"
                   maxlength="2"
                   data-testid="cadastro-estado"
@@ -221,11 +210,14 @@ async function concluirCadastro(): Promise<void> {
                 <InputText
                   id="cadastro-email-igreja"
                   v-model="emailIgreja"
-                  placeholder="E-mail da igreja (opcional)"
                   class="login-input"
                   maxlength="100"
+                  inputmode="email"
                   data-testid="cadastro-email-igreja"
                 />
+                <small class="login-dica" data-testid="cadastro-email-igreja-dica">
+                  Aparece no Termo de Uso como contato para dúvidas sobre dados pessoais.
+                </small>
                 <FieldError
                   data-testid="cadastro-email-igreja-erro"
                   :texto="erroDoCampo('Igreja.Email')"
@@ -235,7 +227,7 @@ async function concluirCadastro(): Promise<void> {
           </section>
 
           <section class="cadastro-secao">
-            <h3 class="cadastro-secao-titulo">Administrador</h3>
+            <h3 class="cadastro-secao-titulo">Sua conta</h3>
 
             <div class="cadastro-grade">
               <div class="login-campo cadastro-largo">
@@ -243,7 +235,6 @@ async function concluirCadastro(): Promise<void> {
                 <InputText
                   id="cadastro-nome-admin"
                   v-model="nomeAdmin"
-                  placeholder="Nome do Administrador"
                   class="login-input"
                   maxlength="200"
                   data-testid="cadastro-nome-admin"
@@ -259,7 +250,7 @@ async function concluirCadastro(): Promise<void> {
                 <InputText
                   id="cadastro-email-admin"
                   v-model="emailAdmin"
-                  placeholder="E-mail do Administrador"
+                  inputmode="email"
                   class="login-input"
                   maxlength="100"
                   data-testid="cadastro-email-admin"
@@ -283,6 +274,7 @@ async function concluirCadastro(): Promise<void> {
                   :pt="{ pcInputText: { root: { 'data-testid': 'cadastro-senha-admin' } } }"
                   style="width: 100%"
                 />
+                <small class="login-dica" data-testid="cadastro-regra-senha">Mínimo de 6 caracteres.</small>
                 <FieldError
                   data-testid="cadastro-senha-admin-erro"
                   :texto="erroDoCampo('SenhaAdmin')"
@@ -308,7 +300,7 @@ async function concluirCadastro(): Promise<void> {
           </small>
 
           <Button
-            label="Concluir Cadastro"
+            label="Concluir cadastro"
             icon="pi pi-check"
             class="login-botao"
             data-testid="cadastro-concluir"
@@ -318,132 +310,13 @@ async function concluirCadastro(): Promise<void> {
           />
 
           <RouterLink to="/login" class="cadastro-link-login">
-            Já tenho login
+            Já tenho conta
           </RouterLink>
         </div>
-
-        <div class="login-rodape">Igreja Presbiteriana do Brasil © 2026</div>
-      </div>
-    </div>
-  </div>
+  </MolduraPublica>
 </template>
 
 <style scoped>
-/* Mesma moldura das telas públicas (Login e Primeiro Acesso). */
-.login-container {
-  display: flex;
-  min-height: 100vh;
-}
-
-.login-marca {
-  flex: 1;
-  background: linear-gradient(
-    160deg,
-    var(--ipb-verde-escuro, #1a3b25) 0%,
-    var(--ipb-verde, #234f32) 100%
-  );
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px;
-  /* O formulário é mais alto que a janela: a marca acompanha a rolagem. */
-  position: sticky;
-  top: 0;
-  align-self: flex-start;
-  min-height: 100vh;
-  overflow: hidden;
-}
-
-.login-marca::before {
-  content: "";
-  position: absolute;
-  top: -30%;
-  right: -20%;
-  width: 500px;
-  height: 500px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.login-marca::after {
-  content: "";
-  position: absolute;
-  bottom: -20%;
-  left: -10%;
-  width: 400px;
-  height: 400px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.login-marca-conteudo {
-  text-align: center;
-  color: #fff;
-  position: relative;
-  z-index: 1;
-  max-width: 360px;
-}
-
-.login-logo {
-  width: 120px;
-  height: auto;
-  margin-bottom: 28px;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3));
-}
-
-.login-marca-titulo {
-  font-family: var(--font-display, Georgia);
-  font-size: 32px;
-  font-weight: 900;
-  letter-spacing: 0.5px;
-  margin-bottom: 12px;
-}
-
-.login-marca-slogan {
-  font-family: var(--font-display, Georgia);
-  font-style: italic;
-  font-size: 15px;
-  opacity: 0.8;
-  line-height: 1.5;
-}
-
-.login-marca-separador {
-  width: 60px;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.3);
-  margin: 24px auto;
-}
-
-.login-marca-descricao {
-  font-size: 13px;
-  opacity: 0.55;
-  letter-spacing: 0.3px;
-}
-
-/* ── Lado direito ── */
-.login-formulario-area {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px;
-  background: var(--ipb-cinza-bg, #f7f7f7);
-}
-
-.login-formulario-card {
-  width: 100%;
-  max-width: 400px;
-  background: var(--ipb-branco, #fff);
-  border-radius: var(--radius-md, 10px);
-  padding: 40px 36px;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
-  border: 1px solid var(--ipb-cinza-borda, #e2e2e2);
-}
-
-/* O cadastro tem mais campos que o login: cartão mais largo. */
-.cadastro-card {
-  max-width: 560px;
-}
 
 .login-form-header {
   margin-bottom: 32px;
@@ -475,8 +348,9 @@ async function concluirCadastro(): Promise<void> {
   min-width: 0;
 }
 
+/* R2-PB7: rótulos de 14 px, como nas telas internas. */
 .login-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ipb-cinza, #4d4d4d);
 }
@@ -497,14 +371,6 @@ async function concluirCadastro(): Promise<void> {
   color: var(--ipb-erro, #b83232);
   font-size: 13px;
   text-align: center;
-}
-
-.login-rodape {
-  margin-top: 32px;
-  text-align: center;
-  font-size: 11px;
-  color: var(--ipb-cinza-claro, #7a7a7a);
-  opacity: 0.7;
 }
 
 /* ── Seções do cadastro ── */
@@ -545,42 +411,15 @@ async function concluirCadastro(): Promise<void> {
 }
 
 @media (max-width: 768px) {
-  .login-container {
-    flex-direction: column;
-  }
-
-  .login-marca {
-    padding: 36px 24px;
-    /* relative (não static): mantém o recorte dos círculos decorativos. */
-    position: relative;
-    align-self: auto;
-    min-height: auto;
-  }
-
-  .login-logo {
-    width: 80px;
-    margin-bottom: 16px;
-  }
-
-  .login-marca-titulo {
-    font-size: 24px;
-  }
-
-  .login-marca-separador {
-    margin: 16px auto;
-  }
-
-  /* Margens menores que no login: o cartão tem três seções aninhadas. */
-  .login-formulario-area {
-    padding: 16px;
-  }
-
-  .login-formulario-card {
-    padding: 24px 16px;
-  }
 
   .cadastro-secao {
     padding: 12px;
   }
 }
+
+.login-dica {
+  font-size: 13px;
+  color: var(--ipb-cinza, #4d4d4d);
+}
+
 </style>

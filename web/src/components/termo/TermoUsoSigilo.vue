@@ -8,6 +8,7 @@ import type {
   TermoIgrejaVM,
   TermoVigenteVM,
 } from "../../aplicacao/modelos/dtos";
+import { contatoDaIgreja } from "../../aplicacao/dominio/termoUsuario";
 
 // Termo de Uso e Sigilo (RF42; RNFs 42.1, 42.5, 42.7). Mostra a versão vigente
 // com a identificação da igreja e o canal de contato FORA do texto fixo (o hash
@@ -63,16 +64,18 @@ const igrejaExibida = computed<TermoIgrejaVM | null>(() => {
 
 const nomeIgreja = computed(() => igrejaExibida.value?.nome?.trim() || "");
 
+// Revisão de usabilidade (13/12/2026), R2-PB8: os textos de quando falta o dado (antes
+// "[igreja em cadastro]" e "[contato a ser definido pela igreja]", que pareciam erro). Ficam
+// fora do texto do termo: o hash cobre só o texto fixo da versão (RNF 42.7). No cadastro
+// inicial a igreja vem do próprio formulário.
+const semNomeIgreja = computed(() =>
+  props.igreja !== undefined ? "Preencha o nome da igreja acima" : "Ainda não informado",
+);
+
 // Canal para assuntos relacionados a dados pessoais (RNF 42.7): e-mail e/ou
 // telefone cadastrados; sem nenhum dos dois, fica explícito que a igreja ainda
 // não definiu o canal — nunca inventamos um contato.
-const canalContato = computed(() => {
-  const partes = [
-    igrejaExibida.value?.email?.trim(),
-    igrejaExibida.value?.telefone?.trim(),
-  ].filter((p): p is string => Boolean(p));
-  return partes.join(" · ");
-});
+const canalContato = computed(() => contatoDaIgreja(igrejaExibida.value));
 
 function formatarData(iso: string): string {
   if (!iso) return "";
@@ -123,15 +126,15 @@ function aceitar() {
       <!-- Dados da igreja fora do texto fixo (RNF 42.7) -->
       <dl class="termo-igreja" data-testid="termo-igreja">
         <div>
-          <dt>Instituição</dt>
+          <dt>Igreja</dt>
           <dd data-testid="termo-igreja-nome">
-            {{ nomeIgreja || "[igreja em cadastro]" }}
+            {{ nomeIgreja || semNomeIgreja }}
           </dd>
         </div>
         <div>
-          <dt>Canal para assuntos relacionados a dados pessoais</dt>
+          <dt>Dúvidas sobre seus dados</dt>
           <dd data-testid="termo-igreja-contato">
-            {{ canalContato || "[contato a ser definido pela igreja]" }}
+            {{ canalContato || "Ainda não informado" }}
           </dd>
         </div>
       </dl>
@@ -166,7 +169,7 @@ function aceitar() {
         class="termo-aviso"
         data-testid="termo-aceite-obrigatorio"
       >
-        O aceite do termo é obrigatório para concluir.
+        Marque a caixa acima para continuar.
       </small>
 
       <Button
@@ -279,10 +282,11 @@ function aceitar() {
   line-height: 1.4;
 }
 
+/* R2-PB4: em cinza (em âmbar parecia erro antes de qualquer ação). */
 .termo-aviso {
   margin-top: -6px;
-  font-size: 12.5px;
-  color: var(--ipb-alerta, #8a5b00);
+  font-size: 13px;
+  color: var(--ipb-cinza, #4d4d4d);
 }
 
 .termo-dispensado {
