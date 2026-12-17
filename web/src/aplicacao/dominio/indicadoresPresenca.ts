@@ -52,13 +52,15 @@ export function resumirPresencas(
     aulasConsolidadas,
     presencas,
     faltas: aulasConsolidadas - presencas,
+    // Revisão de usabilidade (13/12/2026), R2-HI1: uma casa decimal, como no Painel e nos
+    // Relatórios (antes o mesmo aluno aparecia com 67% aqui e 66,7% no Painel).
     percentual:
       aulasConsolidadas === 0
         ? null
-        : Math.round((presencas / aulasConsolidadas) * 100),
+        : Math.round((presencas / aulasConsolidadas) * 1000) / 10,
   };
 }
 
 export function formatarPercentual(valor: number | null): string {
-  return valor === null ? "-" : `${valor}%`;
+  return valor === null ? "—" : `${valor.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }

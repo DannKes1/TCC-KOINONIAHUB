@@ -1,4 +1,4 @@
-import { computed, reactive, watch, type Ref } from "vue";
+import { computed, nextTick, reactive, watch, type Ref } from "vue";
 
 import { useAsync } from "./useAsync";
 import { firstFieldError, mensagemForaDosCampos } from "../servicos/apiError";
@@ -12,7 +12,10 @@ import { firstFieldError, mensagemForaDosCampos } from "../servicos/apiError";
 // - `aviso(campos)`: a mensagem geral da API para o topo do diálogo, vazia quando o erro já
 //   está junto a um campo exibido (`mensagemForaDosCampos`);
 // - `limparAoFechar` e `limparAoAlterar`: os erros somem ao fechar o diálogo (todos os
-//   diálogos que compartilham a instância fechados) ou ao alterar qualquer campo.
+//   diálogos que compartilham a instância fechados) ou ao alterar qualquer campo;
+// - revisão de usabilidade (13/12/2026, R2-DG3): quando aparece erro de campo num diálogo,
+//   o primeiro campo com erro rola para a vista e recebe o foco (a 360 px o erro do CEP
+//   ficava fora da tela ao tocar em Salvar).
 export function usarFormularioDialogo() {
   const {
     carregando: salvando,
@@ -40,6 +43,28 @@ export function usarFormularioDialogo() {
   function aviso(camposExibidos: string[]) {
     return computed(() => mensagemForaDosCampos(erro.value, fieldErrors.value, camposExibidos));
   }
+
+  // Primeiro campo com erro do diálogo aberto: o FieldError fica logo abaixo do campo, no
+  // mesmo invólucro.
+  function focarPrimeiroErro() {
+    if (typeof document === "undefined") return;
+    const erroCampo = document.querySelector<HTMLElement>(".p-dialog .erro-campo");
+    if (!erroCampo) return;
+    erroCampo.scrollIntoView?.({ block: "center" });
+    erroCampo.parentElement
+      ?.querySelector<HTMLElement>("input:not([type='hidden']):not([disabled]), textarea, [role='combobox']")
+      ?.focus();
+  }
+
+  watch(
+    () => Object.keys(errosLocais).length + Object.keys(fieldErrors.value ?? {}).length,
+    async (total, anterior) => {
+      if (total > 0 && total !== anterior) {
+        await nextTick();
+        focarPrimeiroErro();
+      }
+    },
+  );
 
   function semErrosLocais() {
     return Object.keys(errosLocais).length === 0;

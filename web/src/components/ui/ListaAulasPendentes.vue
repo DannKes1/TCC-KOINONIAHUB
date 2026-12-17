@@ -14,21 +14,26 @@ const props = withDefaults(
     aulas: AulaResumidaVM[];
     tipo?: "pendentes" | "nao-realizadas";
     mostrarTurma?: boolean;
+    // Revisão de usabilidade (13/12/2026), decisão B: na tela do aluno, "chamada" no lugar
+    // de "consolidar" e "fechamento". A versão da gestão não muda.
+    publico?: "gestao" | "aluno";
   }>(),
-  { tipo: "pendentes", mostrarTurma: false },
+  { tipo: "pendentes", mostrarTurma: false, publico: "gestao" },
 );
 
-const titulo = computed(() =>
-  props.tipo === "nao-realizadas"
-    ? `Aulas Não realizadas (${props.aulas.length})`
-    : `Pendentes de fechamento (${props.aulas.length})`,
-);
+const titulo = computed(() => {
+  if (props.tipo === "nao-realizadas") return `Aulas Não realizadas (${props.aulas.length})`;
+  return props.publico === "aluno"
+    ? `Chamadas ainda abertas (${props.aulas.length})`
+    : `Pendentes de fechamento (${props.aulas.length})`;
+});
 
-const descricao = computed(() =>
-  props.tipo === "nao-realizadas"
-    ? "Encerradas sem registro de presença. Não entram nos totais."
-    : "Aulas em aberto com data já ocorrida: não entram nos cálculos até serem consolidadas ou marcadas como Não realizadas.",
-);
+const descricao = computed(() => {
+  if (props.tipo === "nao-realizadas") return "Encerradas sem registro de presença. Não entram nos totais.";
+  return props.publico === "aluno"
+    ? "Estas aulas ainda não contam na sua frequência."
+    : "Aulas em aberto com data já ocorrida: não entram nos cálculos até serem consolidadas ou marcadas como Não realizadas.";
+});
 
 const cor = computed(() => (props.tipo === "nao-realizadas" ? "#6b7280" : "#8a5b00"));
 const fundo = computed(() => (props.tipo === "nao-realizadas" ? "#f3f4f6" : "#fff4e5"));

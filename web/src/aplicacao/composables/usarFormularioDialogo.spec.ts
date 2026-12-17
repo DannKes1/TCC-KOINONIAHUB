@@ -66,3 +66,35 @@ describe("usarFormularioDialogo", () => {
     expect(aviso.value).toBe("");
   });
 });
+
+// Revisão de usabilidade (13/12/2026), R2-DG3: quando aparece erro de campo num diálogo, o
+// primeiro campo com erro recebe o foco.
+describe("usarFormularioDialogo — foco no campo com erro", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("erro local: o foco vai para o campo do primeiro FieldError do diálogo", async () => {
+    document.body.innerHTML = `
+      <div class="p-dialog">
+        <div><input id="nome" /></div>
+        <div><input id="cep" /><small class="erro-campo">CEP inválido.</small></div>
+      </div>`;
+    const f = usarFormularioDialogo();
+
+    f.errosLocais.CEP = "CEP inválido.";
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement?.id).toBe("cep");
+  });
+
+  it("fora de diálogo (formulário de página) o foco não muda", async () => {
+    document.body.innerHTML = `<div><input id="cep" /><small class="erro-campo">CEP inválido.</small></div>`;
+    const f = usarFormularioDialogo();
+
+    f.errosLocais.CEP = "CEP inválido.";
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).toBe(document.body);
+  });
+});

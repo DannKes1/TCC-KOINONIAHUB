@@ -275,6 +275,18 @@ body {
   color: var(--ipb-cinza) !important;
 }
 
+/* Testes da Tela 3 (15/12/2026): com uma turma de nome longo, a lista aberta do seletor
+   crescia até a largura do nome e passava da tela no celular (371 px em 360). A lista fica
+   na largura da janela, com 8 px de folga de cada lado, e o nome comprido quebra em linhas. */
+.p-select-overlay {
+  max-width: calc(100vw - 16px) !important;
+}
+
+.p-select-option {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
 .p-select-option.p-highlight {
   background: var(--ipb-verde-bg) !important;
   color: var(--ipb-verde-escuro) !important;
@@ -750,3 +762,65 @@ body {
   height: auto;
 }
 
+/* Revisão de usabilidade (13/12/2026), regras comuns às telas.
+   Largura máxima do conteúdo: em telas largas a página para em 1600 px e o formulário em
+   920 px, alinhados ao menu, para o título não mudar de lugar entre telas e a linha não
+   esticar sem fim. O limite era 1440 px e subiu para 1600 px por decisão do autor
+   (14/12/2026): até 1920 px as tabelas usam a largura toda, e as telas maiores continuam
+   limitadas. A 1366 as listas não mudam. A tela com barra de ações (a
+   Chamada) controla a própria largura. Só na tela: a impressão dos Relatórios continua na
+   largura do papel. */
+@media screen {
+  main.conteudo:not(.conteudo-com-barra) > * {
+    width: 100%;
+    max-width: var(--largura-pagina, 1600px);
+    margin-inline: 0 auto;
+  }
+
+  main.conteudo > .pagina-formulario {
+    --largura-pagina: 920px;
+  }
+}
+
+/* Tabelas: a linha sob o mouse fica destacada, para não perder a linha até as ações. */
+.p-datatable .p-datatable-tbody > tr:hover {
+  background: #f3f7f4;
+}
+
+/* Três larguras de diálogo no lugar das nove de antes: pequeno, médio e grande. */
+.p-dialog.dialogo-p {
+  width: min(480px, calc(100vw - 24px));
+}
+
+.p-dialog.dialogo-m {
+  width: min(620px, calc(100vw - 24px));
+}
+
+.p-dialog.dialogo-g {
+  width: min(900px, calc(100vw - 24px));
+}
+
+/* Celular: o rodapé do diálogo ganha um separador, para o último campo não parecer
+   cortado embaixo dos botões. */
+@media (max-width: 768px) {
+  .p-dialog .p-dialog-footer {
+    border-top: 1px solid var(--ipb-cinza-borda);
+  }
+}
+
+/* Menu ⋮: a ação que tira o item de uso (Inativar) aparece em vermelho, por último. O
+   menu abre fora da página, por isso a regra é global. */
+.p-menu .p-menu-item.menu-item-perigo .p-menu-item-label,
+.p-menu .p-menu-item.menu-item-perigo .p-menu-item-icon {
+  color: #b83232;
+}
+
+/* Campo com erro (R2-DG3): a borda fica vermelha quando o invólucro do campo tem a
+   mensagem de erro (FieldError, classe erro-campo). */
+.p-dialog div:has(> .erro-campo) > .p-inputtext,
+.p-dialog div:has(> .erro-campo) > .p-select,
+.p-dialog div:has(> .erro-campo) > .p-datepicker .p-inputtext,
+.p-dialog div:has(> .erro-campo) > .p-password .p-inputtext,
+.p-dialog div:has(> .erro-campo) > .p-textarea {
+  border-color: #b00020;
+}

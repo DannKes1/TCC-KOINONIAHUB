@@ -58,6 +58,9 @@ defineProps<{
 }
 
 .cartao-item-titulo {
+  /* O título encolhe e quebra a linha; a etiqueta fica sempre à direita dele, na mesma
+     posição em todos os cartões (antes descia para baixo do título nos nomes longos). */
+  flex: 1 1 0;
   font-size: 15px;
   font-weight: 700;
   color: #222;
@@ -67,6 +70,7 @@ defineProps<{
 }
 
 .cartao-item-chips {
+  flex-shrink: 0;
   display: flex;
   gap: 6px;
   flex-wrap: wrap;

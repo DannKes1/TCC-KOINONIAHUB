@@ -42,7 +42,7 @@ describe("resumirPresencas", () => {
       aulasConsolidadas: 3,
       presencas: 2,
       faltas: 1,
-      percentual: 67,
+      percentual: 66.7,
     });
   });
 
@@ -51,8 +51,9 @@ describe("resumirPresencas", () => {
 
     expect(r.aulasConsolidadas).toBe(0);
     expect(r.percentual).toBeNull();
-    expect(formatarPercentual(r.percentual)).toBe("-");
-    expect(formatarPercentual(67)).toBe("67%");
+    expect(formatarPercentual(r.percentual)).toBe("—");
+    expect(formatarPercentual(66.7)).toBe("66,7%");
+    expect(formatarPercentual(50)).toBe("50%");
   });
 });
 
@@ -93,7 +94,7 @@ describe("filtrarJanela", () => {
       registro("2026-05-10T00:00:00", false), // fora dos 90 dias
     ];
 
-    expect(resumirPresencas(registros).percentual).toBe(33);
+    expect(resumirPresencas(registros).percentual).toBe(33.3);
     expect(resumirPresencas(filtrarJanela(registros, 90, hoje)).percentual).toBe(50);
   });
 });

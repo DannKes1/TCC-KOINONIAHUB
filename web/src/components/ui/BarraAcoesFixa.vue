@@ -10,7 +10,11 @@
 //
 // Slot `resumo`: texto à esquerda dos botões, só a partir de 769 px (no celular os
 // botões ocupam a largura toda e o resumo já está no topo da tela).
-defineProps<{ rotulo?: string }>();
+//
+// `larguraConteudo`: o fundo da barra vai de borda a borda, mas o resumo e os botões ficam
+// dentro dessa largura, alinhados ao conteúdo da página (no computador, Salvar e Consolidar
+// perto da lista, e não do outro lado da tela).
+defineProps<{ rotulo?: string; larguraConteudo?: string }>();
 </script>
 
 <template>
@@ -20,11 +24,13 @@ defineProps<{ rotulo?: string }>();
     :aria-label="rotulo ?? 'Ações'"
     data-testid="barra-acoes"
   >
-    <div v-if="$slots.resumo" class="barra-acoes-fixa-resumo">
-      <slot name="resumo" />
-    </div>
-    <div class="barra-acoes-fixa-botoes">
-      <slot />
+    <div class="barra-acoes-fixa-interno" :style="larguraConteudo ? { maxWidth: larguraConteudo } : undefined">
+      <div v-if="$slots.resumo" class="barra-acoes-fixa-resumo">
+        <slot name="resumo" />
+      </div>
+      <div class="barra-acoes-fixa-botoes">
+        <slot />
+      </div>
     </div>
   </div>
 </template>
@@ -41,6 +47,18 @@ defineProps<{ rotulo?: string }>();
   background: var(--ipb-branco, #fff);
   border-top: 1px solid var(--ipb-cinza-borda, #e2e2e2);
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+.barra-acoes-fixa-interno {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Com `larguraConteudo`, o bloco para na largura do conteúdo, alinhado à esquerda como a
+     página (sem isto, a barra é flex-end e o bloco encostava na borda direita da tela). */
+  margin-inline: 0 auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
