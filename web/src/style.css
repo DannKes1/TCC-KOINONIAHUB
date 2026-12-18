@@ -20,6 +20,10 @@
   --sidebar-w: 272px;
   --radius-sm: 6px;
   --radius-md: 10px;
+  /* Diálogos no visual do protótipo aprovado em 13/12/2026 (quadro 16), aplicado em 17/12. */
+  --radius-dialogo: 14px;
+  --radius-campo: 8px;
+  --ipb-verde-borda: #cfd8d2;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
@@ -330,12 +334,16 @@ body {
    clara de 1 px do tema e fica só a sombra. Duas classes: o tema do PrimeVue é
    injetado depois deste arquivo e venceria um seletor de uma classe só. */
 .p-dialog.p-component {
-  border: none;
+  /* 17/12/2026: borda fina e cantos de 14 px, como no protótipo aprovado (quadro 16). */
+  border: 1px solid var(--ipb-cinza-borda);
+  border-radius: var(--radius-dialogo);
+  --p-dialog-border-radius: var(--radius-dialogo);
   box-shadow: 0 12px 40px rgba(26, 59, 37, 0.18);
 }
 
 .p-dialog .p-dialog-header {
-  background: var(--ipb-verde-bg) !important;
+  /* 17/12/2026: cabeçalho branco, como no protótipo aprovado (antes, faixa verde-claro). */
+  background: var(--ipb-branco) !important;
   color: var(--ipb-verde-escuro) !important;
   /* O tema arredonda o contêiner do diálogo, mas o fundo verde do cabeçalho
      é pintado por cima do raio e deixa os cantos superiores retos. O raio
@@ -344,21 +352,96 @@ body {
      à esquerda); à direita fica o botão de fechar, que já tem área própria. */
   border-top-left-radius: var(--p-dialog-border-radius, 12px);
   border-top-right-radius: var(--p-dialog-border-radius, 12px);
-  padding: 20px 20px 20px 28px;
+  padding: 20px 20px 8px 28px;
+}
+
+/* Título do diálogo e da confirmação na fonte da marca (17/12/2026). */
+.p-dialog .p-dialog-header .p-dialog-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ipb-verde-escuro);
 }
 
 .p-dialog .p-dialog-content {
-  /* No tema, o conteúdo nasce com padding-top zero e laterais de 20 px; com o
-     cabeçalho verde os campos ficavam colados na faixa e nas bordas. Respiro
-     (A1): 24 px em cima e embaixo e 28 px nas laterais. */
-  padding: 24px 28px;
+  /* No tema, o conteúdo nasce com padding-top zero e laterais de 20 px. Com o cabeçalho
+     branco, o corpo começa logo abaixo do título (17/12/2026). Laterais de 28 px (A1). */
+  padding: 12px 28px 20px;
 }
 
 .p-dialog .p-dialog-footer {
   /* O tema não tem espaço acima dos botões: quando o corpo rola, os campos
-     encostam neles. */
-  padding: 12px 28px 24px;
+     encostam neles. Separador acima dos botões em todas as larguras (17/12/2026). */
+  padding: 12px 28px 16px;
   gap: 10px;
+  border-top: 1px solid var(--ipb-cinza-borda);
+}
+
+/* Campos do protótipo aprovado (17/12/2026): rótulo de 14 px em seminegrito, campo de 44 px
+   com cantos de 8 px, títulos de seção na fonte da marca e texto de ajuda de 13 px. O rótulo
+   ao lado de uma caixa de marcar continua como texto comum. */
+.p-dialog .p-dialog-content label:not(.p-checkbox + label, .p-radiobutton + label) {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ipb-cinza);
+}
+
+.p-dialog .p-dialog-content input.p-inputtext,
+.p-dialog .p-dialog-content .p-select.p-component {
+  min-height: 44px;
+  border-radius: var(--radius-campo);
+  font-size: 15px;
+}
+
+.p-dialog .p-dialog-content .p-select.p-component {
+  align-items: center;
+}
+
+.p-dialog .p-dialog-content textarea {
+  border-radius: var(--radius-campo);
+  font-size: 15px;
+}
+
+/* Data com o botão do calendário: o campo e o botão formam uma peça só, com os cantos
+   arredondados só nas pontas de fora. */
+.p-dialog .p-dialog-content .p-datepicker:has(.p-datepicker-dropdown) .p-datepicker-input {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.p-dialog .p-dialog-content .p-datepicker .p-datepicker-dropdown {
+  border-start-end-radius: var(--radius-campo);
+  border-end-end-radius: var(--radius-campo);
+}
+
+.p-dialog .p-dialog-content h3 {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ipb-verde-escuro);
+}
+
+.p-dialog .p-dialog-content small {
+  font-size: 13px;
+}
+
+/* Botões do rodapé: 44 px e cantos de 8 px. O secundário (Cancelar, Fechar) fica branco com
+   borda verde-acinzentada e texto verde, como no protótipo. */
+.p-dialog .p-dialog-footer .p-button {
+  min-height: 44px;
+  border-radius: var(--radius-campo);
+}
+
+.p-dialog .p-dialog-footer .p-button.p-button-secondary:not(.p-button-outlined, .p-button-text, .p-button-link) {
+  background: var(--ipb-branco);
+  border: 1px solid var(--ipb-verde-borda);
+  color: var(--ipb-verde);
+}
+
+.p-dialog .p-dialog-footer .p-button.p-button-secondary:not(.p-button-outlined, .p-button-text, .p-button-link):not(:disabled):hover {
+  background: var(--ipb-verde-bg);
+  border-color: var(--ipb-verde-borda);
+  color: var(--ipb-verde-escuro);
 }
 
 /* Foco pelo teclado nos botões dos diálogos e das confirmações, inclusive o X: sem
@@ -388,15 +471,24 @@ body {
    depois das regras acima para vencer o empate de especificidade. */
 @media (max-width: 768px) {
   .p-dialog .p-dialog-header {
-    padding: 20px;
+    padding: 16px 16px 6px 20px;
   }
 
   .p-dialog .p-dialog-content {
-    padding: 20px;
+    padding: 8px 20px 16px;
   }
 
+  /* Celular (17/12/2026): os botões do rodapé lado a lado, com a mesma largura, ocupando a
+     linha. Um botão de texto longo pode descer para a linha de baixo, sem estourar. */
   .p-dialog .p-dialog-footer {
-    padding: 12px 20px 20px;
+    padding: 12px 20px 16px;
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .p-dialog .p-dialog-footer .p-button {
+    flex: 1 1 0;
+    min-width: max-content;
   }
 }
 
@@ -557,19 +649,19 @@ body {
 }
 
 .kh-confirm .p-dialog-header {
-  padding: 14px 16px 14px 24px;
+  padding: 16px 16px 6px 24px;
   border-bottom: none;
 }
 
 .kh-confirm .p-dialog-title {
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--ipb-verde-escuro);
 }
 
 .kh-confirm .p-dialog-content {
-  padding: 20px 24px 16px;
+  padding: 8px 24px 16px;
   color: var(--ipb-cinza);
   overflow: auto;
 }
@@ -638,8 +730,9 @@ body {
 }
 
 .kh-confirm .p-dialog-footer {
-  padding: 8px 24px 20px;
-  border-top: none;
+  /* 17/12/2026: separador acima dos botões, como nos outros diálogos. */
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--ipb-cinza-borda);
   display: flex;
   justify-content: flex-end;
   gap: 10px;
@@ -647,8 +740,8 @@ body {
 }
 
 .kh-confirm .p-dialog-footer .p-button {
-  min-height: 42px;
-  border-radius: var(--radius-sm);
+  min-height: 44px;
+  border-radius: var(--radius-campo);
   font-family: var(--font-body);
   font-weight: 600;
 }
@@ -673,8 +766,8 @@ body {
    classes de especificidade, todo botão sem variante — e o de recusa não tem
    variante. Este seletor tem sete classes e também !important para vencer. */
 .kh-confirm.p-dialog.p-confirmdialog .p-dialog-footer .p-button.p-component.p-confirmdialog-reject-button {
-  background: transparent !important;
-  border: 1px solid var(--ipb-verde) !important;
+  background: var(--ipb-branco) !important;
+  border: 1px solid var(--ipb-verde-borda) !important;
   color: var(--ipb-verde);
   box-shadow: none;
 }
