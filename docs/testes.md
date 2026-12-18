@@ -4160,3 +4160,44 @@ executados pelo autor em 17/12/2026:**
 - `UI-dialogos-visual-erro-campo.png` (T6)
 
 Os prints de diálogo anteriores a 17/12/2026 mostram o visual antigo e continuam como evidência das datas deles.
+
+## Borda vermelha do campo com erro nos diálogos (17/12/2026)
+
+**Escopo.** Desde a revisão das telas, o `style.css` tinha uma regra para deixar vermelha a borda do campo com erro
+nos diálogos (R2-DG3). A regra não fazia efeito: a regra geral dos campos e a do foco usam `!important` e venciam
+sempre. No teste de 17/12/2026 o campo com erro mostrava só a mensagem em vermelho e recebia o foco, sem a borda.
+
+A regra foi corrigida, sem mudar texto nem comportamento:
+- passou a usar `!important`, e como é mais específica vence as duas
+- vale também com o campo em foco, que é o primeiro campo com erro, com a sombra do foco em vermelho
+- passou a incluir o campo numérico.
+
+**Validação automatizada (17/12/2026):**
+
+- `vue-tsc -b`: limpo.
+- `npm run test`: 60 arquivos, **481 casos**.
+- `npm run build`: ok.
+- `npm run test:e2e`: **32 aprovados** (12 `chromium` + 20 `mobile`). Caso novo no E2E-M4, "campo com erro com a borda
+  vermelha: texto, lista, data e senha", a 1024 px:
+  - Nome da Nova pessoa, em foco
+  - Pessoa e Senha inicial do Novo usuário
+  - Data da Nova aula.
+
+  Sem a correção, o caso reprova: o campo em foco fica com a borda verde do foco.
+
+A verificação nos diálogos com mensagem de erro (Nova pessoa, Novo usuário, Nova turma, Nova aula, Matricular, Nova
+atribuição e Nova matéria) mostrou a borda vermelha em todos os tipos de campo: texto, lista, data e senha.
+
+**Testes manuais (ambiente local, perfil `https` + `npm run dev`, conta Admin de exemplo), executados pelo autor em
+17/12/2026:**
+
+- **T1 ✔** Nova pessoa, Salvar sem nome: o Nome fica com a borda vermelha, em foco, com a mensagem.
+- **T2 ✔** Nova aula com a data apagada: a Data fica com a borda vermelha, com a mensagem.
+
+**Prints (`docs/evidencias/`, 2 arquivos):**
+
+- `UI-dialogos-visual-erro-borda-vermelha.png` (T1)
+- `UI-dialogos-visual-erro-data.png` (T2)
+
+O registro de 17/12/2026 sobre o visual dos diálogos (T6, mensagem e foco, sem a borda) continua valendo para o
+estado daquele teste.

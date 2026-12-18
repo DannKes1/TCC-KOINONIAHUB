@@ -134,7 +134,7 @@ test.describe("E2E-M4 celular — diálogos dentro da tela", () => {
     }
   });
 
-  // R2-DG3 (18/12/2026): o campo com erro tem a borda vermelha, também quando está em foco (o
+  // R2-DG3 (17/12/2026): o campo com erro tem a borda vermelha, também quando está em foco (o
   // foco vai para o primeiro campo com erro). Texto, lista, data e senha. A regra existia desde a
   // revisão das telas, mas perdia para a regra geral dos campos, que usa !important.
   test("campo com erro com a borda vermelha: texto, lista, data e senha", async ({ page }) => {

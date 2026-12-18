@@ -909,7 +909,7 @@ body {
 }
 
 /* Campo com erro (R2-DG3): a borda fica vermelha quando o invólucro do campo tem a
-   mensagem de erro (FieldError, classe erro-campo). 18/12/2026: com !important, porque a
+   mensagem de erro (FieldError, classe erro-campo). 17/12/2026: com !important, porque a
    regra geral dos campos e a do foco usam !important e venciam esta, que não fazia efeito
    desde a revisão das telas. Esta é mais específica e vence as duas, também com o campo em
    foco (o foco vai para o primeiro campo com erro), com a sombra do foco em vermelho. */
