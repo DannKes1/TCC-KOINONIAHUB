@@ -4104,3 +4104,59 @@ Telas públicas e Termo (RF2, RF40, RF42, RF43, CSU22)
 - `RF42-termo-pendente-computador.png`: aceite pendente na tela de entrada. `TermoUsoSigilo.spec`, E2E-02
 - `RF42-termo-consulta-computador.png`, `RF42-termo-consulta-lista.png` e `RF42-termo-consulta-393.png`: consulta do
   Termo dentro de Meus Dados. `PaginaTermoConsulta.spec`, `textoTermo.spec`, E2E-M3
+
+## Atualização do Vite, menu em Minha frequência e visual dos diálogos (17/12/2026)
+
+**Escopo.**
+- **Vite (dependência do cliente).** Atualizado de 7.3.7 para 7.3.8, por causa do aviso GHSA-p4f5-76q4-ffq7 sobre o
+  servidor de desenvolvimento, com o piso do `package.json` em `^7.3.8`. Mudaram só o `package.json` e o
+  `package-lock.json`. O registro com as datas e a verificação com o Trivy está em `docs/resultados.md`, seção 8.5.
+- **Menu lateral.** Minha frequência marca "Minhas Turmas" em qualquer perfil. Antes, para a gestão, marcava "Turmas
+  EBD". A página da turma continua marcando "Turmas EBD" para a gestão.
+- **Visual dos diálogos e das confirmações.** Aplicado o visual do protótipo aprovado em 13/12/2026, só no
+  `style.css`:
+  - cabeçalho branco com o título na fonte da marca
+  - borda fina e cantos arredondados
+  - rótulos em seminegrito e campos mais altos
+  - linha acima dos botões
+  - botão secundário branco com borda
+  - no celular, os botões do formulário lado a lado, com a mesma largura.
+
+  O ícone do Salvar continua. As confirmações seguem o mesmo cabeçalho, título, linha e botões, e no celular mantêm os
+  botões um embaixo do outro. Textos, comportamento e o que os testes procuram não mudaram.
+
+**Validação automatizada (17/12/2026):**
+
+- `vue-tsc -b`: limpo.
+- `npm run test`: 60 arquivos, **481 casos**. O `MenuLateral.spec` confere a marcação de Minha frequência para a gestão e
+  para o Professor, e a da página da turma. Com a regra antiga, o caso reprova.
+- `npm run build`: ok, com o Vite 7.3.8.
+- `npm run test:e2e`: **31 aprovados** (12 `chromium` + 19 `mobile`), depois da atualização do Vite e de novo depois do
+  visual dos diálogos. O E2E-M4 abre todos os diálogos a 360, 430 e 1024 px e confere que cabem na tela, com o foco e o
+  fechamento.
+- `npm audit --omit=dev`: 0 vulnerabilidades. `npm audit`: 5 moderadas, só na cadeia de testes.
+
+**Testes manuais (ambiente local, perfil `https` + `npm run dev`, conta Admin de exemplo, celular iPhone 16 a 393 px),
+executados pelo autor em 17/12/2026:**
+
+- **T1 ✔** `npm audit` depois da atualização: o Vite em 7.3.8, sem o aviso crítico.
+- **T2 ✔** Minha frequência aberta pela gestão marca "Minhas Turmas" no menu. O Admin abriu uma turma em que não é
+  aluno, por isso a tela mostra o aviso de não matriculado. O teste é da marcação do menu.
+- **T3 ✔** Novo usuário, Editar usuário e Nova aula a 1366 px, com o visual novo.
+- **T4 ✔** Confirmação "Inativar turma" a 1366 px, com o mesmo cabeçalho, a linha acima dos botões e Cancelar.
+- **T5 ✔** Celular: Nova pessoa com Cancelar e Salvar lado a lado, com a mesma largura. A confirmação mantém os
+  botões um embaixo do outro.
+- **T6 ✔** Erro no diálogo: Salvar com o nome vazio em Nova pessoa mostra a mensagem em vermelho junto ao campo e leva
+  o foco para o Nome. O campo não ganha borda vermelha, nem antes nem depois desta mudança.
+
+**Prints (`docs/evidencias/`, 9 arquivos, os de celular a 393 px):**
+
+- `SEG-npm-audit-vite-7.3.8.png` (T1)
+- `UI-menu-minha-frequencia-gestao.png` (T2)
+- `UI-dialogos-visual-novo-usuario.png`, `UI-dialogos-visual-editar-usuario.png` e `UI-dialogos-visual-nova-aula.png`
+  (T3)
+- `UI-dialogos-visual-confirmacao.png` (T4)
+- `UI-dialogos-visual-nova-pessoa-393.png` e `UI-dialogos-visual-confirmacao-393.png` (T5)
+- `UI-dialogos-visual-erro-campo.png` (T6)
+
+Os prints de diálogo anteriores a 17/12/2026 mostram o visual antigo e continuam como evidência das datas deles.
