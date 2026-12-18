@@ -133,6 +133,45 @@ test.describe("E2E-M4 celular — diálogos dentro da tela", () => {
       }
     }
   });
+
+  // R2-DG3 (18/12/2026): o campo com erro tem a borda vermelha, também quando está em foco (o
+  // foco vai para o primeiro campo com erro). Texto, lista, data e senha. A regra existia desde a
+  // revisão das telas, mas perdia para a regra geral dos campos, que usa !important.
+  test("campo com erro com a borda vermelha: texto, lista, data e senha", async ({ page }) => {
+    const { turma } = lerSemente();
+    const VERMELHO = "rgb(176, 0, 32)";
+    const salvar = () => page.locator(".p-dialog .p-dialog-footer .p-button").last().click();
+    const bordaDoCampo = (rotulo: string) =>
+      page.locator(".p-dialog div:has(> .erro-campo)", { has: page.locator("label", { hasText: rotulo }) })
+        .first()
+        .locator(":scope > .p-inputtext, :scope > .p-select, :scope > .p-datepicker .p-inputtext, :scope > .p-password .p-inputtext")
+        .first();
+    await page.setViewportSize({ width: 1024, height: 900 });
+
+    await page.goto("/pessoas");
+    await page.getByTestId("pessoa-nova").click();
+    await salvar();
+    const nome = page.locator("#pessoa-formulario-nome");
+    await expect(nome).toBeFocused();
+    await expect(nome, "texto em foco").toHaveCSS("border-top-color", VERMELHO);
+    await page.keyboard.press("Escape");
+
+    await page.goto("/usuarios");
+    await page.getByTestId("usuario-novo").click();
+    await page.locator("label[for=definirSenhaManual]").click();
+    await page.locator(".p-dialog .p-password input").first().fill("abc ");
+    await salvar();
+    await expect(bordaDoCampo("Pessoa"), "lista").toHaveCSS("border-top-color", VERMELHO);
+    await expect(bordaDoCampo("Senha inicial"), "senha").toHaveCSS("border-top-color", VERMELHO);
+    await page.keyboard.press("Escape");
+
+    await page.goto(`/departamentos/${turma.id}/aulas`);
+    await page.getByRole("button", { name: "Nova aula" }).first().click();
+    await page.locator(".p-dialog .p-datepicker input").first().fill("");
+    await page.locator(".p-dialog-title").click();
+    await salvar();
+    await expect(bordaDoCampo("Data"), "data").toHaveCSS("border-top-color", VERMELHO);
+  });
 });
 
 async function carregado(page: Page) {
