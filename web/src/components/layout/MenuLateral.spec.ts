@@ -186,6 +186,11 @@ describe("MenuLateral — seções e item marcado", () => {
 
   it("Minha frequência marca Minhas Turmas; os Relatórios marcam Relatórios EBD; o Painel só na raiz", async () => {
     expect(ativo(await montarComPerfil("Usuario", "/departamentos/7/minha-frequencia"))).toEqual(["Minhas Turmas"]);
+    // 17/12/2026: também para a gestão (antes marcava Turmas EBD pelo prefixo /departamentos).
+    expect(ativo(await montarComPerfil("Admin", "/departamentos/7/minha-frequencia"))).toEqual(["Minhas Turmas"]);
+    expect(ativo(await montarComPerfil("Professor", "/departamentos/7/minha-frequencia"))).toEqual(["Minhas Turmas"]);
+    // A página da turma continua marcando Turmas EBD para a gestão.
+    expect(ativo(await montarComPerfil("Admin", "/departamentos/7/matriculas"))).toEqual(["Turmas EBD"]);
     expect(ativo(await montarComPerfil("Professor", "/relatorios/ebd"))).toEqual(["Relatórios EBD"]);
     expect(ativo(await montarComPerfil("Admin", "/"))).toEqual(["Painel"]);
   });

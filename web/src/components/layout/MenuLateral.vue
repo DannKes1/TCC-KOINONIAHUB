@@ -29,12 +29,21 @@ function comeca(...prefixos: string[]) {
   return prefixos.some((p) => route.path === p || route.path.startsWith(`${p}/`));
 }
 
+// Minha frequência fica em /departamentos/:id/minha-frequencia e é aberta por Minhas Turmas ou
+// pelo Painel. Em qualquer perfil, marca Minhas Turmas (17/12/2026: antes, para a gestão,
+// ficava marcado Turmas EBD, pelo prefixo /departamentos).
+const MINHA_FREQUENCIA = /^\/departamentos\/\d+\/minha-frequencia$/;
+
 function estaAtivo(item: string) {
   if (item === "/") return route.path === "/";
-  if (item === "/departamentos") return isAdministrativo.value && comeca("/departamentos", "/aulas");
+  const naMinhaFrequencia = MINHA_FREQUENCIA.test(route.path);
+  if (item === "/departamentos") {
+    return isAdministrativo.value && !naMinhaFrequencia && comeca("/departamentos", "/aulas");
+  }
   if (item === "/minhas-turmas") {
     return (
-      comeca("/minhas-turmas", "/minha-frequencia") ||
+      naMinhaFrequencia ||
+      comeca("/minhas-turmas") ||
       (!isAdministrativo.value && comeca("/departamentos", "/aulas"))
     );
   }
