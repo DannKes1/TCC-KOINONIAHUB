@@ -609,6 +609,36 @@ no bundle publicado.
 plugin de rotas da vue-router 5.4 pedem Node mais novo (22.22.2 e 22.18). As suítes passaram mesmo
 assim. O CI usa Node 24, e a imagem de build do front, `node:22` atual.
 
+**Atualização do Vite (17/12/2026).** O aviso GHSA-p4f5-76q4-ffq7 (CVE-2026-140097), de 10/11/2026, trata do
+servidor de desenvolvimento do Vite: quando exposto na rede, ele permite execução remota de código. A versão 7.3.8,
+que corrige a falha, saiu em 09/11/2026. O aviso só entrou na base que o `npm audit` consulta em 16/12/2026. Depois
+do registro de 05/11/2026, o `npm audit` do front passou a apontar 1 vulnerabilidade crítica, no Vite 7.3.7.
+
+O projeto não expõe o servidor de desenvolvimento: o script `dev` roda `vite` sem `--host`, e o `vite.config.ts` não
+define `server.host`. O site publicado não roda o Vite, só o resultado do build, servido pelo Caddy.
+
+Mesmo assim, o Vite foi atualizado para a 7.3.8, com o piso do `package.json` em `^7.3.8`. Mudaram só o
+`package.json` e o `package-lock.json`. Suíte completa depois da atualização: `vue-tsc -b` limpo, 481 Vitest em 60
+arquivos, build ok e 31 Playwright (12 `chromium` + 19 `mobile`).
+
+Resultado:
+- `npm audit --omit=dev` = **0 vulnerabilidades**
+- `npm audit` = 5 moderadas, as mesmas da cadeia do `@vue/test-utils` (glob e minimatch) descritas acima, agora com
+  avisos novos para esses mesmos pacotes e ainda sem correção na versão maior aceita.
+
+**Verificação com o Trivy (17/12/2026).** O Trivy 0.77.0 verificou as dependências, a configuração dos Dockerfiles e
+a presença de segredos no repositório.
+- **Dependências:** depois da atualização do Vite, nenhuma vulnerabilidade no `package-lock.json` do front. Na API, o
+  Trivy apontou o `Microsoft.Bcl.Cryptography` 10.0.2 numa pasta de build antiga, de 11/12/2026. A restauração atual
+  usa a 10.0.16, já corrigida, e o `dotnet list package --vulnerable --include-transitive` não aponta pacote
+  vulnerável na API nem nos testes.
+- **Configuração:** a imagem final do front (`caddy:2`) roda como root, e os dois Dockerfiles não têm `HEALTHCHECK`.
+  Os dois pontos ficam para depois da banca.
+- **Segredos:** nenhum em arquivo versionado. Os tokens de sessão das contas de teste do E2E ficam numa pasta excluída
+  pelo `.gitignore`.
+- **Limite:** as imagens base (`caddy:2` e `mcr.microsoft.com/dotnet/aspnet:10.0`) e o `docker-compose.prod.yml` não
+  foram verificados.
+
 ### 8.6 Análise de 07/11/2026 (Corretiva G6 e regra S9383)
 
 Na análise do commit `3a1a599` (07/11/2026, Corretiva G6), o Quality Gate do Web reprovou por
