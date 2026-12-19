@@ -4284,3 +4284,46 @@ T3  dc run --rm --no-deps --user root --entrypoint chown caddy -R 1000:1000 /dat
     curl.exe -k https://localhost/api/saude -> {"situacao": "ok"}
 T4  dc exec caddy id     -> uid=0(root) gid=0(root)
 ```
+
+## Testes de recusa da API por perfil (19/12/2026)
+
+**Escopo.** A recontagem das lacunas de Segurança de `docs/resultados.md` (seção 5) mostrou requisitos cuja
+restrição vinha de um mecanismo comum, sem teste próprio. Dois arquivos novos de xUnit, sem mudança no código do
+sistema:
+- `RF7_RF12_RF41_EscritaSoDaGestaoTests` (6 casos, RNFs 7.1, 7.2, 8.1, 8.2, 9.1, 12.1 e 41.1): Professor e Usuario
+  recebem 403 ao cadastrar, editar e inativar pessoa, ao adicionar e remover parentesco e ao importar o CSV, e nada
+  muda no banco. Antes de tentar, a conta lê a pessoa alvo (200), o que prova que o 403 vem do perfil.
+- `RF27_RF37_ProfessorSemAtribuicaoTests` (6 casos, RNFs 27.1, 29.1, 30.1, 31.1, 32.1, 35.1, 36.1 e 37.1): o
+  Professor sem atribuição na turma recebe 403 ao matricular, inativar matrícula, cadastrar e listar aulas, abrir e
+  salvar a chamada e ler a frequência, o acompanhamento e o ranking de faltas. Na turma em que tem atribuição, a
+  mesma conta recebe 200. Nas escritas, nada muda no banco.
+
+**Validação automatizada (19/12/2026):**
+
+- `dotnet build`: 0 avisos. `dotnet test`: **336 aprovados** (324 + 12).
+- Prova reversa: sem o `[Authorize(Roles = ...)]` nas rotas de pessoas, parentescos e importação, os 6 casos do
+  primeiro arquivo reprovam. Sem a recusa por falta de atribuição no guarda da turma, os 6 do segundo reprovam. Com o
+  código restaurado, todos passam.
+
+**Resultado.** A seção de Segurança de `docs/resultados.md` fica sem requisito sem teste próprio. Pelo critério da
+seção 1, os casos de uso ficam com 24 Aprovados e 0 Parciais: os quatro Parciais (CSU03, CSU08, CSU17 e CSU18) já
+tinham os testes que faltavam desde 07/12/2026. O `docs/resultados.md` será atualizado no fechamento.
+
+## Ensaio local dos scripts de desempenho (19/12/2026)
+
+**Escopo.** Ensaio do procedimento dos scripts de `deploy/desempenho/`, executado pelo autor contra a API local no
+perfil `e2e` (banco `koinoniahub_e2e`). Não é medição: os tempos locais não valem como resultado. A medição que vale
+é a do servidor, depois da publicação.
+
+**Testes manuais, executados pelo autor em 19/12/2026:**
+
+- **T1 ✔** Cenário simultâneo (`medir-simultaneo.mjs`): rodadas de 10 e 30 sessões, 3 ondas cada, 0 erros nas cinco
+  operações.
+- **T2 ✔** Limpeza com o `carga-limpeza-<marca>.sql` gerado: `DELETE 600`, `40`, `15`, `1`, `1`, `1` e `16`, e
+  `COMMIT`.
+- **T3 ✔** Segunda execução do mesmo SQL: recusada com "Turma de teste não encontrada", nada apagado.
+
+**Prints (`docs/evidencias/`, 2 arquivos):**
+
+- `Desempenho-carga-limpeza-1-apagou.png` (T2)
+- `Desempenho-carga-limpeza-2-segunda-recusada.png` (T3)
