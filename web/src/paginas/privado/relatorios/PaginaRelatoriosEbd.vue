@@ -1371,8 +1371,10 @@ onMounted(async () => {
   color: var(--p-text-muted-color);
 }
 
-/* Computador: no Acompanhamento, a lista à esquerda e o gráfico à direita. */
-@media (min-width: 1024px) {
+/* Computador largo: no Acompanhamento, a lista à esquerda e o gráfico à direita. Abaixo de
+   1600 px o gráfico fica embaixo da lista (18/12/2026: a 1366 px, com o gráfico ao lado, a
+   tabela tinha 619 px para 688 de conteúdo e a coluna Motivos ficava escondida, rolando). */
+@media (min-width: 1600px) {
   .acompanhamento-resultado {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
