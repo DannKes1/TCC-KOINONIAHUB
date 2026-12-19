@@ -28,3 +28,7 @@ coverage/
 .DS_Store
 Thumbs.db
 .idea/
+
+# ===== Medição de desempenho =====
+# SQL de limpeza gerado por deploy/desempenho/medir-simultaneo.mjs (ids e nomes da turma de teste)
+carga-limpeza-*.sql
