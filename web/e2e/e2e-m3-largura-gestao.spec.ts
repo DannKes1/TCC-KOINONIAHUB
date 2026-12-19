@@ -2,10 +2,12 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { apiURL, baseURL } from "./apoio/ambiente";
-import { criarDepartamento, criarMateria, criarPessoa, criarUsuario, login, novoClienteApi } from "./apoio/api";
+import { login, novoClienteApi } from "./apoio/api";
 import { botoesLinkLegiveis } from "./apoio/botoes";
 import { semRolagemHorizontal } from "./apoio/celular";
-import { ARQUIVO_ESTADO_ADMIN, emailE2E, lerSemente } from "./apoio/semente";
+import { criarDadosLargos } from "./apoio/dadosLargos";
+import type { DadosLargos } from "./apoio/dadosLargos";
+import { ARQUIVO_ESTADO_ADMIN, ARQUIVO_ESTADO_ALUNO, ARQUIVO_ESTADO_PROFESSOR, lerSemente } from "./apoio/semente";
 
 // E2E-M3 — Ausência de rolagem horizontal nas telas de gestão (Entrega G; RNFs "a
 // interface deve ser responsiva"). Roda só no projeto "mobile". Critério: a 360 px,
@@ -176,107 +178,96 @@ test.describe("E2E-M3 telas largas — largura máxima do conteúdo", () => {
     }
   });
 
-  // Testes manuais de 14 e 15/12/2026: a partir de 1366 px nenhuma tabela rola para o lado (na
-  // aba Aulas, a coluna de ações escondia "Reabrir aula"; na aba Alunos com "Todas as
-  // matrículas", a matrícula inativa trazia a coluna "Situação da matrícula" e um botão a mais). Os filtros que
-  // acrescentam coluna ou ação entram com dados que os ativam, criados aqui pela API, com nomes
-  // longos: matrícula inativada (coluna "Situação da matrícula"), atribuição encerrada, matéria inativa (botão
-  // Ativar matéria), pessoa inativa (coluna Inativada em) e conta inativa. Mais a aula
-  // Consolidada do Admin, da semente.
-  test("tabelas a 1366 px sem rolagem lateral", async ({ page }) => {
-    const { turma, turmaReabertura, admin, professor, id } = lerSemente();
-    const nomeLongo = (quem: string) => `${quem} Aparecida dos Santos Albuquerque Ferreira ${id}`;
+  // Testes manuais de 14 e 15/12/2026 e item 6 de 18/12/2026: nenhuma tabela rola para o lado a
+  // 1366 px. Os filtros que acrescentam coluna ou ação entram com dados que os ativam,
+  // criados pela API com nomes longos (`criarDadosLargos`): matrícula inativada, atribuição
+  // encerrada, matéria, pessoa e conta inativas, e uma turma de Relatórios com aulas Consolidadas,
+  // alunos críticos com motivos, aula pendente, o Admin como Auxiliar e o aluno da semente. Toda
+  // tabela medida precisa ter linha antes da medida: tabela vazia não prova nada. Até 18/12/2026 o
+  // caso só via a aba padrão dos Relatórios, porque abria com `departamentoId`, que a tela ignora, e
+  // o Acompanhamento rolava a 1366 px sem o teste ver. Entre 769 e 1365 px a tabela pode rolar
+  // dentro do próprio quadro: essa faixa não é atendida (o sistema é para celular e computador).
+  test("tabelas a 1366 px sem rolagem lateral, com linhas", async ({ page, browser }) => {
+    test.setTimeout(240_000);
+    const { turma, turmaReabertura, admin, professor, aluno, id } = lerSemente();
     const api = await novoClienteApi(apiURL);
-    let turmaLarga: { id: number };
+    let dados: DadosLargos;
     try {
       await login(api, admin.email, admin.senha);
-      turmaLarga = await criarDepartamento(api, `Turma das larguras com nome comprido ${id}`);
-
-      const ativa = await criarPessoa(api, nomeLongo("Maria"));
-      const inativada = await criarPessoa(api, nomeLongo("Joana"));
-      for (const pessoa of [ativa, inativada]) {
-        const r = await api.post(`/api/departamentos/${turmaLarga.id}/matriculas`, { data: { PessoaId: pessoa.id } });
-        expect(r.ok(), `matrícula de ${pessoa.nome}`).toBe(true);
-        if (pessoa === inativada) {
-          const { id: matriculaId } = (await r.json()) as { id: number };
-          const saida = await api.delete(`/api/departamentos/${turmaLarga.id}/matriculas/${matriculaId}`);
-          expect(saida.ok(), "inativar a matrícula").toBe(true);
-        }
-      }
-
-      const auxiliarAntiga = await criarPessoa(api, nomeLongo("Lúcia"));
-      for (const [pessoaId, funcao, encerrar] of [
-        [professor.pessoaId, "Professor", false],
-        [auxiliarAntiga.id, "Auxiliar", true],
-      ] as const) {
-        const r = await api.post("/api/atribuicoes", {
-          data: { PessoaId: pessoaId, DepartamentoId: turmaLarga.id, Funcao: funcao, Ativo: true },
-        });
-        expect(r.ok(), `atribuição ${funcao}`).toBe(true);
-        if (encerrar) {
-          const { id: atribuicaoId } = (await r.json()) as { id: number };
-          const fim = await api.patch(`/api/atribuicoes/${atribuicaoId}/encerrar`);
-          expect(fim.ok(), "encerrar a atribuição").toBe(true);
-        }
-      }
-
-      await criarMateria(api, turmaLarga.id, `Matéria ativa de nome comprido ${id}`);
-      const materiaInativa = await criarMateria(api, turmaLarga.id, `Matéria inativa de nome comprido ${id}`);
-      const inativarMateria = await api.put(`/api/materias/${materiaInativa.id}`, {
-        data: { Nome: `Matéria inativa de nome comprido ${id}`, DepartamentoId: turmaLarga.id, OrdemExibicao: 2, Ativo: false },
-      });
-      expect(inativarMateria.ok(), "inativar a matéria").toBe(true);
-
-      const pessoaInativa = await criarPessoa(api, nomeLongo("Rosa"));
-      const inativarPessoa = await api.put(`/api/pessoas/${pessoaInativa.id}`, {
-        data: { Nome: pessoaInativa.nome, Situacao: "Inativo" },
-      });
-      expect(inativarPessoa.ok(), "inativar a pessoa").toBe(true);
-
-      const pessoaConta = await criarPessoa(api, nomeLongo("Clara"));
-      const conta = await criarUsuario(api, { pessoaId: pessoaConta.id, email: emailE2E("larguras.m3", id), perfil: "Professor" });
-      const inativarConta = await api.patch(`/api/usuarios/${conta.id}`, { data: { Ativo: false } });
-      expect(inativarConta.ok(), "inativar a conta").toBe(true);
+      dados = await criarDadosLargos(api, { id, professor, aluno, admin });
     } finally {
       await api.dispose();
     }
+    const { turmaLarga, turmaRelatorios, dataUltimaAula } = dados;
 
-    await page.setViewportSize({ width: 1366, height: 900 });
-    for (const rota of [
-      "/",
-      "/pessoas?situacao=todas",
-      "/pessoas?situacao=inativas",
-      "/usuarios?situacao=todos",
-      "/usuarios?situacao=inativos",
-      "/departamentos?situacao=todas",
-      "/minhas-turmas?situacao=todas",
-      `/departamentos/${turmaReabertura.id}/aulas`,
-      `/departamentos/${turma.id}/aulas`,
-      `/departamentos/${turma.id}/matriculas?situacao=todas`,
-      `/departamentos/${turma.id}/materias`,
-      `/departamentos/${turma.id}/atribuicoes?situacao=todas`,
-      `/departamentos/${turmaLarga.id}/matriculas?situacao=todas`,
-      `/departamentos/${turmaLarga.id}/matriculas?situacao=inativas`,
-      `/departamentos/${turmaLarga.id}/materias`,
-      `/departamentos/${turmaLarga.id}/atribuicoes?situacao=todas`,
-      `/departamentos/${turmaLarga.id}/atribuicoes?situacao=inativas`,
-      `/relatorios/ebd?departamentoId=${turmaReabertura.id}`,
-    ]) {
-      await page.goto(rota);
-      await expect(page.locator(".pi-spin.pi-spinner")).toHaveCount(0);
-      await page.waitForTimeout(300);
-      const rolando = await page.evaluate(() =>
-        Array.from(document.querySelectorAll<HTMLElement>(".p-datatable-table-container"))
-          .filter((el) => el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1)
-          .map((el) => `${el.scrollWidth}px em ${el.clientWidth}px`),
-      );
-      expect(rolando, `${rota}: tabela rolando para o lado a 1366 px`).toEqual([]);
+    const telas: [string, string][] = [
+      [ARQUIVO_ESTADO_ADMIN, "/"],
+      [ARQUIVO_ESTADO_ADMIN, "/pessoas?situacao=todas"],
+      [ARQUIVO_ESTADO_ADMIN, "/pessoas?situacao=inativas"],
+      [ARQUIVO_ESTADO_ADMIN, "/usuarios?situacao=todos"],
+      [ARQUIVO_ESTADO_ADMIN, "/usuarios?situacao=inativos"],
+      [ARQUIVO_ESTADO_ADMIN, "/departamentos?situacao=todas"],
+      [ARQUIVO_ESTADO_ADMIN, "/minhas-turmas?situacao=todas"],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turmaReabertura.id}/aulas`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turmaRelatorios.id}/aulas`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turma.id}/matriculas?situacao=todas`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turma.id}/materias`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turma.id}/atribuicoes?situacao=todas`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turmaLarga.id}/matriculas?situacao=todas`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turmaLarga.id}/matriculas?situacao=inativas`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turmaLarga.id}/materias`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turmaLarga.id}/atribuicoes?situacao=todas`],
+      [ARQUIVO_ESTADO_ADMIN, `/departamentos/${turmaLarga.id}/atribuicoes?situacao=inativas`],
+      [ARQUIVO_ESTADO_ADMIN, `/relatorios/ebd?turma=${turmaRelatorios.id}&aba=frequencia`],
+      [ARQUIVO_ESTADO_ADMIN, `/relatorios/ebd?turma=${turmaRelatorios.id}&aba=acompanhamento`],
+      [ARQUIVO_ESTADO_ADMIN, `/relatorios/ebd?turma=${turmaRelatorios.id}&aba=ranking`],
+      [ARQUIVO_ESTADO_ADMIN, `/relatorios/ebd?aba=resumo&data=${dataUltimaAula}`],
+      [ARQUIVO_ESTADO_PROFESSOR, "/"],
+      [ARQUIVO_ESTADO_PROFESSOR, "/minhas-turmas"],
+      [ARQUIVO_ESTADO_ALUNO, `/departamentos/${turmaRelatorios.id}/minha-frequencia`],
+    ];
+    const largura = 1366;
+    for (const [estado, rota] of telas) {
+      // Contexto de computador: este projeto emula um celular.
+      const contexto = await browser.newContext({
+        baseURL,
+        ignoreHTTPSErrors: true,
+        storageState: estado,
+        viewport: { width: largura, height: 900 },
+        isMobile: false,
+        hasTouch: false,
+        deviceScaleFactor: 1,
+      });
+      const tela = await contexto.newPage();
+      try {
+        await tela.goto(rota);
+        await expect(tela.locator(".pi-spin.pi-spinner")).toHaveCount(0);
+        const visiveis = tela.locator(".p-datatable-table-container:visible");
+        await expect(visiveis.first(), `${rota} a ${largura} px: tabela visível`).toBeVisible();
+        await tela.waitForTimeout(300);
+        const tabelas = await tela.evaluate(() =>
+          Array.from(document.querySelectorAll<HTMLElement>(".p-datatable-table-container"))
+            .filter((el) => el.offsetParent !== null)
+            .map((el) => ({
+              linhas: el.querySelectorAll("tbody > tr:not(.p-datatable-empty-message)").length,
+              sobra: el.scrollWidth - el.clientWidth,
+            })),
+        );
+        expect(tabelas.every((t) => t.linhas > 0), `${rota} a ${largura} px: toda tabela medida com linha`).toBe(true);
+        expect(tabelas.filter((t) => t.sobra > 1).map((t) => `${t.sobra}px`), `${rota}: tabela rolando para o lado a ${largura} px`).toEqual([]);
+        if (rota.includes("aba=acompanhamento")) {
+          await expect(tela.locator(".p-datatable-tbody > tr", { hasText: "Crítico" }).first()).toBeVisible();
+        }
+      } finally {
+        await contexto.close();
+      }
     }
 
     // Testes manuais das telas 4 e 5 (16/12/2026): a matrícula inativada mostra a etiqueta
     // "Inativa" e, abaixo, "Saiu em" com o dia de hoje (campo DataSaida da API).
+    await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto(`/departamentos/${turmaLarga.id}/matriculas?situacao=inativas`);
-    const linhaInativada = page.locator("tbody tr", { hasText: nomeLongo("Joana") });
+    const linhaInativada = page.locator("tbody tr", { hasText: `Joana Aparecida dos Santos Albuquerque Ferreira ${id}` });
     await expect(linhaInativada.locator(".aluno-situacao")).toContainText("Inativa");
     const hoje = new Date().toLocaleDateString("pt-BR");
     await expect(linhaInativada.getByTestId("aluno-saida")).toHaveText(`Saiu em ${hoje}`);
