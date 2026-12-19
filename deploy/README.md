@@ -31,7 +31,7 @@ montada pelo compose a partir do `.env`.
 cd /opt/koinoniahub/app
 docker compose -f docker-compose.prod.yml config --quiet     # valida o compose e o .env
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml ps                 # db e api "healthy", caddy "running"
+docker compose -f docker-compose.prod.yml ps                 # db, api e caddy "healthy"
 curl -I https://DOMINIO                                      # 200, Strict-Transport-Security
 curl -s https://DOMINIO/api/saude                            # {"situacao":"ok"}
 curl -I http://www.DOMINIO                                   # 301 para https://DOMINIO
@@ -45,12 +45,54 @@ Na primeira subida a API aplica as migrations antes de responder (o healthcheck 
 ```bash
 cd /opt/koinoniahub/app
 git pull
-docker compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml build --pull    # baixa de novo as imagens base (Node, .NET, Caddy)
 docker compose -f docker-compose.prod.yml up -d
 ```
 
 Migrations novas são aplicadas pela API na subida. Mudança só no `deploy/Caddyfile`:
 `docker compose -f docker-compose.prod.yml restart caddy`.
+
+### Uma vez: Caddy sem root (18/12/2026)
+
+Desde 18/12/2026 o Caddy roda com o usuário `caddy` (UID 1000), não mais como root. Numa VPS
+nova não há nada a fazer: o volume nasce com o dono certo. Num servidor que já subiu com a
+imagem anterior, os volumes `caddy_dados` e `caddy_config` têm arquivos de root, e a imagem
+nova não consegue ler o certificado: o `caddy` fica `Restarting` e o log mostra
+`permission denied` em um arquivo de `/data/caddy`. A troca de dono resolve, e é feita uma vez.
+
+O nome da imagem é o da pasta seguido de `-caddy` (`app-caddy` em `/opt/koinoniahub/app`;
+conferir com `docker image ls | grep caddy`). As portas 80 e 443 abrem sem root porque o Docker
+libera as portas baixas dentro do contêiner desde a versão 20.10 (`docker version` mostra a do
+servidor).
+
+```bash
+cd /opt/koinoniahub/app
+docker tag app-caddy app-caddy:antes-sem-root    # guarda a imagem atual para a volta atrás
+git pull
+docker compose -f docker-compose.prod.yml build --pull caddy
+docker compose -f docker-compose.prod.yml stop caddy
+docker compose -f docker-compose.prod.yml run --rm --no-deps --user root --entrypoint chown \
+  caddy -R 1000:1000 /data /config
+docker compose -f docker-compose.prod.yml up -d caddy
+docker compose -f docker-compose.prod.yml ps                 # caddy "healthy"
+docker compose -f docker-compose.prod.yml exec caddy id      # uid=1000(caddy)
+curl -I https://DOMINIO                                      # 200, o mesmo certificado de antes
+```
+
+O site fica fora do ar entre o `stop` e o `up`, alguns segundos. O `run` usa os volumes do
+próprio serviço, então o comando não depende do nome dos volumes.
+
+**Volta atrás**, se o Caddy novo não ficar `healthy`: a imagem anterior roda como root e lê os
+volumes com qualquer dono, então basta voltar a imagem.
+
+```bash
+docker tag app-caddy:antes-sem-root app-caddy
+docker compose -f docker-compose.prod.yml up -d --no-build caddy
+```
+
+O `--no-build` mantém a imagem antiga; um `build` posterior volta a gerar a imagem sem root.
+Ao retomar a imagem sem root, repetir o `chown` acima, porque enquanto rodou como root o
+Caddy pode ter gravado arquivos novos (uma renovação de certificado, por exemplo).
 
 ## Logs
 
@@ -156,7 +198,7 @@ sudo unattended-upgrade --dry-run --debug 2>&1 | tail -5   # simulação, sem in
 ```
 
 Só as atualizações de segurança do Ubuntu são instaladas sozinhas. As imagens dos contêineres
-(PostgreSQL, .NET, Caddy) são atualizadas com `build` e `up -d` (seção [Atualizar](#atualizar)).
+(PostgreSQL, .NET, Caddy) são atualizadas com `build --pull` e `up -d` (seção [Atualizar](#atualizar)).
 
 ### 4. Firewall e portas expostas
 

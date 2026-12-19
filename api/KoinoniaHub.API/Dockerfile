@@ -18,4 +18,8 @@ WORKDIR /app
 COPY --from=build /app/publicado ./
 USER app
 EXPOSE 8080
+# Saúde (18/12/2026): a mesma rota e os mesmos tempos do healthcheck do compose, para a imagem
+# também ser verificada fora dele.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+    CMD curl -fsS http://localhost:8080/api/saude || exit 1
 ENTRYPOINT ["dotnet", "KoinoniaHub.API.dll"]
