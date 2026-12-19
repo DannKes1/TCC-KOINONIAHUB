@@ -4201,3 +4201,40 @@ atribuição e Nova matéria) mostrou a borda vermelha em todos os tipos de camp
 
 O registro de 17/12/2026 sobre o visual dos diálogos (T6, mensagem e foco, sem a borda) continua valendo para o
 estado daquele teste.
+
+## Acompanhamento a 1366 px e tabelas cheias no E2E-M3 (18/12/2026)
+
+**Escopo.** A 1366 px, a aba Acompanhamento dos Relatórios rolava para o lado. Com o gráfico ao lado da lista, a
+tabela tinha 619 px para 688 px de conteúdo, e a coluna Motivos ficava escondida na rolagem. O E2E-M3 não via o
+problema, porque abria os Relatórios com `departamentoId` em vez de `turma` e `aba`. A tela ignora esse parâmetro, e o
+teste só media a aba padrão.
+
+Correção em `PaginaRelatoriosEbd.vue`: a lista e o gráfico ficam lado a lado só a partir de 1600 px. Abaixo disso, o
+gráfico fica embaixo da tabela. Nenhuma coluna saiu.
+
+Entre 769 e 1365 px as tabelas podem rolar dentro do próprio quadro. O sistema é voltado para celular e para computador
+a partir de 1366 px.
+
+**Validação automatizada (18/12/2026):**
+
+- `vue-tsc -b`: limpo.
+- `npm run test`: 60 arquivos, **481 casos**.
+- `npm run build`: ok.
+- `npm run test:e2e`: **32 aprovados** (12 `chromium` + 20 `mobile`). O caso do E2E-M3 passou a ser "tabelas a 1366 px
+  sem rolagem lateral, com linhas":
+  - abre os Relatórios com `turma` e `aba` (Frequência, Acompanhamento, Ranking e Resumo do dia com a data da aula)
+  - cria pela API dados com nomes longos (`e2e/apoio/dadosLargos.ts`): matrícula, atribuição, matéria, pessoa e conta
+    inativas, e uma turma com duas aulas Consolidadas, alunos críticos com motivos e uma aula pendente
+  - inclui o Painel e as Minhas Turmas do Professor e a Minha frequência do aluno
+  - exige linha em toda tabela medida, porque tabela vazia não prova nada
+  - confere a linha "Crítico" no Acompanhamento.
+
+**Teste manual (ambiente local, perfil `https` + `npm run dev`, conta Admin de exemplo), executado pelo autor em
+18/12/2026:**
+
+- **T1 ✔** Relatórios, aba Acompanhamento a 1366 × 768, turma Adolescentes: a tabela mostra as seis colunas, de Aluno
+  até Motivos, sem barra de rolagem, e o gráfico fica embaixo.
+
+**Print (`docs/evidencias/`, 1 arquivo):**
+
+- `RF36-acompanhamento-1366.png` (T1)
