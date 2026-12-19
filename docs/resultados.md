@@ -639,6 +639,26 @@ a presença de segredos no repositório.
 - **Limite:** as imagens base (`caddy:2` e `mcr.microsoft.com/dotnet/aspnet:10.0`) e o `docker-compose.prod.yml` não
   foram verificados.
 
+**Imagens do Docker (18/12/2026).** Os dois pontos de configuração foram resolvidos, e as imagens construídas foram
+verificadas com o `trivy image` (base de dados do Trivy de 18/12/2026).
+- **`HEALTHCHECK`:** a imagem da API consulta `/api/saude`, e a do front consulta a administração local do Caddy, sem
+  depender do domínio. No ensaio local com o `docker-compose.prod.yml`, os três serviços ficaram `healthy`.
+- **Caddy sem root:** a imagem do front roda com o usuário `caddy` (UID 1000). As portas 80 e 443 abrem sem root
+  porque o Docker libera as portas baixas dentro do contêiner. Num servidor que já subiu como root, os volumes do
+  Caddy precisam de uma troca de dono, uma vez. O passo e a volta atrás estão em `deploy/README.md`, e os dois foram
+  ensaiados no Docker local, com o site de volta em HTTPS e o mesmo certificado.
+- **Configuração:** o `trivy config` não aponta falha nos dois Dockerfiles.
+- **Sistema da imagem do front (Alpine 3.24.4):** a `caddy:2` publicada, de 05/11/2026, é a mais recente do Docker
+  Hub, e o Trivy apontava 43 falhas (13 ALTA, 17 MÉDIA, 13 BAIXA), todas com versão corrigida no Alpine (busybox,
+  OpenSSL e zlib). Com a atualização dos pacotes no build (`apk upgrade`), 0. O roteiro de publicação usa
+  `build --pull`, para cada publicação partir da base do dia.
+- **Binário do Caddy:** 19 (11 ALTA, 7 MÉDIA, 1 sem classificação), nenhuma CRÍTICA. Dezesseis têm correção na
+  biblioteca padrão do Go e em bibliotecas usadas pelo Caddy, e três não têm. A correção depende de nova versão do
+  Caddy.
+- **Imagem da API (Ubuntu 24.04, `aspnet:10.0` de 17/12/2026):** 70 no sistema (63 MÉDIA, 7 BAIXA), nenhuma ALTA ou
+  CRÍTICA, 12 com correção publicada e 58 sem. Nenhuma nas bibliotecas .NET da aplicação e do runtime 10.0.16.
+- **Limite:** o `docker-compose.prod.yml` continua sem verificação do Trivy.
+
 ### 8.6 Análise de 07/11/2026 (Corretiva G6 e regra S9383)
 
 Na análise do commit `3a1a599` (07/11/2026, Corretiva G6), o Quality Gate do Web reprovou por

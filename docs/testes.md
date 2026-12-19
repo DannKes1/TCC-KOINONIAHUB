@@ -4238,3 +4238,49 @@ a partir de 1366 px.
 **Print (`docs/evidencias/`, 1 arquivo):**
 
 - `RF36-acompanhamento-1366.png` (T1)
+
+## HEALTHCHECK nas imagens e Caddy sem root (18 e 19/12/2026)
+
+**Escopo.** A verificação de configuração do Trivy de 17/12/2026 apontou que a imagem do front rodava como root e que
+os dois Dockerfiles não tinham `HEALTHCHECK`.
+- **`HEALTHCHECK`:** a imagem da API consulta `/api/saude`, com os tempos do compose. A do front consulta a
+  administração local do Caddy (`http://127.0.0.1:2019/config/`), sem depender do domínio, do DNS nem do certificado.
+- **Caddy sem root:** a imagem do front cria o usuário `caddy` (UID e GID 1000) e roda com ele. As portas 80 e 443
+  abrem sem root porque o Docker libera as portas baixas dentro do contêiner.
+- **Pacotes do Alpine:** a imagem do front atualiza os pacotes no build (`apk upgrade`).
+- **Servidor que já subiu como root:** os volumes do Caddy precisam de uma troca de dono, uma vez. O passo e a volta
+  atrás estão em `deploy/README.md`, seção "Uma vez: Caddy sem root". O roteiro de atualização passou a usar
+  `build --pull`.
+
+**Validação automatizada (18/12/2026):**
+
+- `trivy config` nos dois Dockerfiles: 0 falhas (antes, DS-0002 e DS-0026 no do front e DS-0026 no da API).
+- `trivy image` (Trivy 0.77.0, base de dados de 18/12/2026), só registrado. Front: 0 no sistema com a atualização dos
+  pacotes (43 sem ela) e 19 no binário do Caddy, nenhuma crítica. API: 70 no sistema (63 MÉDIA, 7 BAIXA) e 0 nas
+  bibliotecas .NET. O detalhe está em `docs/resultados.md`, seção 8.5.
+- Ensaio no Docker local com o `docker-compose.prod.yml`: db, api e caddy `healthy`, `https://localhost/` com 200 e
+  `/api/saude` com `{"situacao":"ok"}`.
+
+**Testes manuais (Docker 29.10.2, Docker Desktop 4.103.0, `docker-compose.prod.yml` com `DOMINIO=localhost`),
+executados pelo autor em 19/12/2026:**
+
+- **T1 ✔** Imagem atual, sem `USER`: db e api `healthy`, caddy `Up`, e o Caddy roda como root.
+- **T2 ✔** Imagem nova sobre os volumes criados como root, sem a troca de dono: o Caddy não sobe.
+- **T3 ✔** Depois da troca de dono dos volumes: o Caddy fica `healthy`, roda como `caddy` e o site responde por HTTPS.
+- **T4 ✔** Volta atrás com a imagem anterior: o Caddy sobe de novo como root.
+
+Ao fim, os contêineres, os volumes e as imagens do ensaio foram removidos.
+
+**Evidência (saída do terminal, sem print):**
+
+```text
+T1  dc ps                -> db e api (healthy), caddy Up
+    dc exec caddy id     -> uid=0(root) gid=0(root)
+T2  dc ps                -> caddy Restarting (1)
+    dc logs caddy        -> open /data/caddy/pki/authorities/local/root.crt: permission denied
+T3  dc run --rm --no-deps --user root --entrypoint chown caddy -R 1000:1000 /data /config
+    dc ps                -> caddy (healthy)
+    dc exec caddy id     -> uid=1000(caddy) gid=1000(caddy) groups=1000(caddy)
+    curl.exe -k https://localhost/api/saude -> {"situacao": "ok"}
+T4  dc exec caddy id     -> uid=0(root) gid=0(root)
+```
