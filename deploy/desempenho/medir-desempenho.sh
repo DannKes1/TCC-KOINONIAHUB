@@ -34,7 +34,7 @@
 # entrada padrão, sem aparecer na lista de processos.
 #
 # Até 18/12/2026 o "Painel de gestão" era medido como a soma das chamadas que a tela fazia
-# (pessoas, turmas e as aulas de cada turma ativa). Desde a entrega 6a de dezembro a tela faz
+# (pessoas, turmas e as aulas de cada turma ativa). Desde o Painel da gestão novo, de 12/12/2026, a tela faz
 # uma requisição só, GET /api/relatorios/ebd/painel-gestao, e é ela que este script mede.
 #
 # Os Painéis do Professor e do aluno não têm rota própria: a tela carrega em duas etapas, e
