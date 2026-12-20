@@ -4327,3 +4327,71 @@ perfil `e2e` (banco `koinoniahub_e2e`). Não é medição: os tempos locais não
 
 - `Desempenho-carga-limpeza-1-apagou.png` (T2)
 - `Desempenho-carga-limpeza-2-segunda-recusada.png` (T3)
+
+## Publicação final no servidor e medição de desempenho (19/12/2026)
+
+**Escopo.** Publicação, pelo autor, da versão `daabcb2` no servidor (VPS), com as imagens com `HEALTHCHECK` e o Caddy
+sem root, seguida da medição do tempo de resposta com os dois scripts de `deploy/desempenho/`, da limpeza dos dados
+gravados pela medição simultânea e de um reinício do servidor. Os horários são locais, da noite de 19/12. O servidor
+registra em UTC, já em 20/12, e por isso o backup leva a data 20261220.
+
+**Versão publicada.** `daabcb2`, com as suítes verdes em 19/12/2026: `dotnet test` 336, `npm run test` 481 (60
+arquivos), `vue-tsc -b` limpo, `npm run build` ok e Playwright 32 (12 `chromium` + 20 `mobile`).
+
+**Antes da publicação.** Commit `3c2542f` (15/11/2026), Docker 29.9.2, Caddy como `uid=0(root)`, 86 GB livres no
+disco. Backup `koinoniahub-20261220-0058.dump` (64 KB).
+
+**Testes manuais no servidor, executados pelo autor em 19/12/2026:**
+
+- **T1 ✔** Volta atrás preparada: `docker tag` das imagens em uso antes do `git pull`.
+- **T2 ✔** `git pull`: avanço direto de `3c2542f` para `daabcb2`, 72 commits, sem migration nova.
+- **T3 ✔** `docker compose build --pull`: `app-api` e `app-caddy` construídas sobre as imagens base do dia.
+- **T4 ✔** Troca de dono dos volumes do Caddy (seção "Uma vez: Caddy sem root" do `deploy/README.md`): `stop caddy`,
+  `chown -R 1000:1000 /data /config` e `up -d`. A API ficou `healthy` em 6,6 s e o Caddy subiu.
+- **T5 ✔** Conferência depois da publicação:
+  - db, api e caddy `(healthy)`
+  - `exec caddy id` → `uid=1000(caddy) gid=1000(caddy)`
+  - `curl -sI https://koinoniahub.tech` → `HTTP/2 200` e `strict-transport-security: max-age=31536000; includeSubDomains`
+  - `/api/saude` → `{"situacao": "ok"}`
+  - log do Caddy sem `permission denied` e sem emissão de certificado novo: o certificado existente foi reaproveitado.
+- **T6 ✔** Portas: o UFW libera OpenSSH, 80/tcp, 443/tcp e 443/udp, e só o Caddy publica porta.
+- **T7 ✔** Dados preservados: as contagens das onze tabelas são iguais antes e depois da publicação (tabela abaixo), e
+  nenhuma pessoa inativa tem matrícula ativa.
+- **T8 ✔** Medição das operações uma a uma (`medir-desempenho.sh`), às 22:47:48, da máquina do autor em rede
+  residencial: as 18 linhas com 10 medidas cada e nenhuma resposta diferente de 200 (resultado em
+  `docs/resultados.md`, seção 9).
+- **T9 ✔** Medição simultânea (`medir-simultaneo.mjs`), às 23:04:47: rodadas de 10 e 30 sessões, 3 ondas cada, 0
+  erros nas cinco operações (resultado em `docs/resultados.md`, seção 9). Gravou a turma de teste "Teste de carga
+  19/12/2026 23:04" (id 42), com 1 matéria, 16 pessoas, 16 vínculos, 40 aulas Em aberto e cerca de 600 presenças. Backup
+  antes da medição.
+- **T10 ✔** Limpeza no servidor com o `carga-limpeza-<marca>.sql` gerado: `BEGIN`, `DO`, `DELETE 600`, `40`, `15`,
+  `1`, `1`, `1` e `16`, e `COMMIT`.
+- **T11 ✔** Contagens depois da limpeza iguais às de antes da publicação.
+- **T12 ✔** Reinício do servidor, para as atualizações de segurança pendentes: db, api e caddy voltaram sozinhos como
+  `(healthy)` (`restart: unless-stopped` no `docker-compose.prod.yml`), o Caddy como `uid=1000` e o site com `HTTP/2 200`.
+
+Contagens (T7 e T11), iguais nos três momentos: antes da publicação, depois dela e depois da limpeza.
+
+| Tabela | Linhas |
+| --- | --- |
+| AceitesTermo | 58 |
+| AlunosDepartamentos | 122 |
+| Atribuicoes | 48 |
+| Aulas | 69 |
+| Departamentos | 41 |
+| Igrejas | 19 |
+| Materias | 41 |
+| Parentescos | 8 |
+| Pessoas | 230 |
+| Presencas | 361 |
+| Usuarios | 75 |
+
+**Prints (`docs/evidencias/`, 7 arquivos):**
+
+- `SEG-caddy-sem-root-vps-healthy-uid-1000.png` (T5: serviços `healthy` e Caddy como `uid=1000`)
+- `SEG-portas-expostas-20261219.png` (T6: regras do UFW e portas publicadas)
+- `Desempenho-leitura-vps-20261219.png` (T8)
+- `Desempenho-simultaneo-vps-20261219.png` (T9)
+- `Desempenho-carga-limpeza-vps-20261219.png` (T10)
+- `Desempenho-contagens-depois-vps-20261219.png` (T11)
+- `Confiabilidade-reinicio-vps-20261219.png` (T12)

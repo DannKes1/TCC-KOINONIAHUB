@@ -12,7 +12,9 @@ pelos E2E-M4 e E2E-M5) em 05/11/2026 com a análise do SonarCloud depois das cor
 (perfil alterado encerra a sessão e pessoa inativa sem acesso nem função: RNFs 14.5 e 9.4 na seção 7)
 e com a análise do SonarCloud depois dela (seção 8.6), e em 08/11/2026 com o lote 4 de texto (RNFs
 26.1 e 35.6 na seção 7) e com a revisão das tabelas das seções 2 a 4 (CSU01, CSU04 e CSU16 Aprovados, o CSU01
-com a validação junto aos campos no FA1; FA2 do CSU12 com teste; RNFs 9.3, 9.4, 14.4 e 14.5 na seção 3).
+com a validação junto aos campos no FA1; FA2 do CSU12 com teste; RNFs 9.3, 9.4, 14.4 e 14.5 na seção 3). Fechado em 19/12/2026 com os testes de dezembro (CSU03, CSU08, CSU17 e CSU18
+Aprovados, seção 2, e as linhas parciais de Segurança cobertas, seções 3 e 5), a análise do SonarCloud de 19/12 (seção
+8.9) e a publicação final com a medição de desempenho (seção 9).
 
 A monografia avalia o sistema por quatro características da ISO/IEC 25010. Este documento reúne
 a evidência de três delas:
@@ -22,6 +24,7 @@ a evidência de três delas:
 | Adequação Funcional | Tabela CSU → teste → resultado (CSU01–CSU24) | 2 |
 | Segurança | Tabela RNF → teste → evidência | 3 |
 | Confiabilidade | Tabela RNF → teste → resultado, incluindo a cópia e restauração dos dados e a implantação com backup | 4 |
+| Desempenho (RNFs de tempo de resposta) | Medição no servidor implantado, operações uma a uma e 10 e 30 sessões simultâneas | 9 |
 
 A Usabilidade é avaliada com os participantes (seção 5.1), sobre as telas a 360 px; os prints
 `RNF-responsividade-*.png` estão em `docs/evidencias/`. A seção 8 reúne a análise estática do
@@ -29,13 +32,13 @@ código no SonarCloud, evidência complementar de Segurança, Confiabilidade e M
 
 ## 1. Base da avaliação
 
-**Suítes automatizadas** (todas verdes em 14/11/2026):
+**Suítes automatizadas** (todas verdes em 19/12/2026, na versão publicada `daabcb2`):
 
 | Ferramenta | Camada | Casos |
 | --- | --- | --- |
-| xUnit + WebApplicationFactory + SQLite em memória | API (regras, autorização, integridade) | 238 (40 classes) |
-| Vitest + @vue/test-utils | Front (funções, componentes, guardas de rota) | 231 (44 arquivos) |
-| Playwright | Fluxos ponta a ponta, desktop e celular 360 × 640 | 25 (11 `chromium` + 14 `mobile`) |
+| xUnit + WebApplicationFactory + SQLite em memória | API (regras, autorização, integridade) | 336 (61 classes) |
+| Vitest + @vue/test-utils | Front (funções, componentes, guardas de rota) | 481 (60 arquivos) |
+| Playwright | Fluxos ponta a ponta, desktop e celular 360 × 640 | 32 (12 `chromium` + 20 `mobile`) |
 
 **Testes manuais**: registrados por etapa em `docs/testes.md`, com o passo, o resultado esperado,
 a marca ✔ quando executado e o print correspondente em `docs/evidencias/`. Os roteiros da 7.3
@@ -68,8 +71,8 @@ registro do projeto.
 **Como os testes são citados.** xUnit: `Classe.Metodo`; `Classe` (n) quando todos os n casos da
 classe se aplicam (cada `InlineData` de um `[Theory]` conta um caso); para um recorte, os métodos
 pelo nome ou "(k dos n casos: …)". Vitest: `arquivo.spec`, com a mesma regra para (n).
-Playwright: E2E-01 a E2E-09 e E2E-M1 a E2E-M5 (seção 7.3 do registro do projeto; E2E-09,
-E2E-M4 e E2E-M5 desde a Corretiva G5). Manual: "manual Etapa X,
+Playwright: E2E-01 a E2E-10 e E2E-M1 a E2E-M5 (seção 7.3 do registro do projeto). O E2E-09, o E2E-M4 e o E2E-M5
+existem desde a Corretiva G5, e o E2E-10, desde 07/12/2026. Manual: "manual Etapa X,
 passo N" (`docs/testes.md`).
 
 ## 2. Adequação Funcional — CSU → teste → resultado
@@ -80,12 +83,12 @@ passo N" (`docs/testes.md`).
 | --- | --- | --- | --- | --- |
 | CSU01 | Realizar Cadastro Inicial | E2E-01 (desktop e celular)<br>`Etapa0_FumacaTests.CadastroInicial_Login_EListagem_Funcionam`<br>`RF42_TermoTests.RegistrarAdmin_ComAceite_GravaMeioCadastroInicialESemPendencia`, `RegistrarAdmin_SemAceite_Retorna400`<br>`RF1_CadastroInicialTests` (1: senha só como hash BCrypt)<br>`RF2_TokenSomenteNoCookieTests.RegistrarAdmin_NaoDevolveTokenNoCorpo_SoNoCookie`<br>`PaginaCadastroInicial.spec` (4: rótulos ligados aos campos; aviso de aceite obrigatório até marcar e Concluir enviando igreja, administrador e versão do termo; campos obrigatórios vazios e senha curta com a mensagem junto a cada campo, sem chamar a API, e o formulário corrigido reenviado; erro da API por campo junto ao campo, com a linha geral acima do botão)<br>manual Etapa 5.1, passo 2 (`RNF-42.1-400-cadastro-sem-aceite.png`); manual aderência T3 (`RNF-42.1-aviso-aceite-cadastro.png`); manual conferência 08/11 T1 a T3 (`RF1-cadastro-erros-junto-aos-campos.png`, `RF1-cadastro-erros-360.png`, `RF1-cadastro-email-invalido-api.png`) | Aprovado | Fluxo principal e FA2 (aviso "O aceite do termo é obrigatório para concluir." e conclusão desabilitada sem o aceite, RNF 42.1) no E2E-01 e no Vitest. FA1 (dados inválidos) no Vitest desde 08/11/2026: a validação da tela mostra a mensagem junto a cada campo, sem chamar a API, o erro da API por campo aparece junto ao campo e o formulário corrigido é reenviado; contra a API real, no manual T3 (e-mail da igreja inválido recusado pela API, com a mensagem junto ao campo). Antes, a validação da tela dava uma mensagem única abaixo do formulário (seção 7). O passo 5 (sessão iniciada e Painel) está conforme o texto desde a revisão do .docx de 31/10/2026 (seção 7). A precondição (igreja ainda sem cadastro) não tem teste e fica entre as lacunas (seção 2.2): não é passo do fluxo principal nem fluxo alternativo (seção 1). |
 | CSU02 | Realizar Login | E2E-02 (desktop e celular), E2E-03, E2E-05<br>`RF2_GateTermoTests` (10)<br>`RF42_TermoTests.Login_SemAceiteVigente_RetornaTermoPendente`<br>`RF2_TokenSomenteNoCookieTests.Login_NaoDevolveTokenNoCorpo_SoNoCookie`<br>`Etapa0_FumacaTests.Login_ComSenhaErrada_Retorna400`; `RF39_RF40_ConviteTests.GerarConvite_SenhaAtualContinuaValidaAteOUso` (senha errada de conta existente → 400)<br>`RF9_InativarPessoaContaTests.InativarPessoaComConta_InativaAContaRecusaOLoginEDescartaOConvite`, `ReativarPessoa_ContaContinuaInativa` (login de conta inativa → 400)<br>`guardas.spec`, `autenticacaoStore.spec`<br>manual Etapas 2.4 e 5.1; manual G5 (`RF9-conta-inativa-login-recusado.png`) | Aprovado | FA2 (termo pendente) no E2E-02, no filtro global da API e nas guardas do front. FA1 (credenciais inválidas) provado na API (400), também para conta inativa; a mesma mensagem aparece na tela de login no teste manual da conta inativa, sem asserção automatizada na tela. |
-| CSU03 | Realizar Logout | `RF2_GateTermoTests.TermoELogout_SemAceite_Liberados`<br>`autenticacaoStore.spec` (sair limpa a sessão e a pendência) | Parcial | A rota responde 204 e a store limpa o estado. Nenhum teste aciona Sair no menu e confere a volta ao login e o cookie expirado. |
+| CSU03 | Realizar Logout | E2E-10 (Sair pelo menu: volta ao login, cookie da sessão descartado e a API passa a responder 401)<br>`RF2_LogoutTests.Logout_DevolveCookieExpirado_EARequisicaoSeguinteRecebe401`<br>`RF2_GateTermoTests.TermoELogout_SemAceite_Liberados`<br>`autenticacaoStore.spec` (sair limpa a sessão e a pendência) | Aprovado | Desde 07/12/2026, o E2E-10 aciona Sair no menu e confere a volta ao login, o cookie descartado e o 401 na requisição seguinte, e o xUnit confere o cookie expirado na resposta do logout. A rota liberada sem aceite do termo e a limpeza do estado no front completam o fluxo. |
 | CSU04 | Visualizar Painel | E2E-M1 (painel do aluno e do professor, celular); E2E-01 (título do painel de gestão); E2E-M3 e E2E-M5 (Painel de gestão aberto, com as tabelas na tela)<br>`RF34_PresencasPessoaTests.Presencas_UsuarioComum_SoAsProprias`, `Presencas_ProfessorNaTurma_FiltraPelasSuasTurmas` (situação da aula em cada registro, usada pelo painel)<br>`indicadoresPresenca.spec` (5), `PaginaPainel.spec` (9: turmas ativas em que a conta é aluno(a) no fim dos painéis da gestão e do Professor, e nada com matrícula só em turma inativa; aulas Em aberto das turmas com atribuição no painel da gestão; painel do usuário sem os blocos; falha da carga sem derrubar o painel; resposta antiga descartada no Recarregar)<br>manual Etapa 4.2, passo 5 (`RF3-painel-aluno-consolidadas.png`); Etapa 6.1, passo 3 (`RF3-painel-aluno-90-dias.png`); manual G6 (`RF3-painel-gestao-turmas-ativas.png`, `RF3-painel-turma-tipo-jovens.png`, `RF3-painel-professor-tipo-jovens.png`, `RF3-painel-professor-turma-desativada.png`); Lote C, T5, T7 e T10 (`RF3-painel-gestao-turmas-como-aluno.png`, `RF3-painel-professor-turmas-como-aluno.png`, `RF3-painel-gestao-minhas-aulas-abertas.png`) | Aprovado | Painel do usuário comum coberto, com o cálculo só de aulas Consolidadas e a janela de 90 dias. Painéis do Professor e da gestão exercitados em teste manual (cartões, aulas Em aberto, Minhas turmas, Resumo por turma e os blocos da própria conta); no automatizado, o de gestão com o título e as tabelas na tela (E2E) e os blocos da própria conta (Vitest, API simulada). Limitação: com matrícula e atribuição na mesma turma, a lista da conta traz só o vínculo da atribuição, e essa turma não entra no bloco de aluno(a). |
 | CSU05 | Gerenciar Meus Dados | E2E-01, E2E-02, E2E-03 (bloco do termo)<br>`RF42_TermoTests.MeusDados_EUsuarios_IncluemAceite`<br>`RF4_MeusDadosTests` (5 dos 8 casos: e-mail inválido e UF com três letras → 400 com o erro no campo e nada gravado; e-mail diferente do da conta → 400 sem gravar; e-mail vazio → 204 mantendo o da conta; PUT válido → 204 e o GET reflete)<br>`PaginaMeusDados.spec` (5 dos 7 casos: carga; e-mail da conta bloqueado com a dica; UF e celular inválidos barrados no campo sem chamar a API; envio com o e-mail da conta e UF em maiúsculas; Descartar restaura)<br>manual Etapa 5.2, passo 3 (`RF43-meus-dados-termo.png`); manual aderência T4 (`RNF-4.3-meus-dados-*.png`, 5; `RNF-4.3-400-uf-api.png`) | Aprovado | Passos 1 e 2 (dados e aceite exibidos) no E2E e no xUnit do aceite; passos 3 a 5 (alterar, validar, salvar) no `PUT /api/meus-dados` com 400 por campo e 204, na validação prévia da tela e no manual T4 (Entrega A da aderência, RNF 4.3). |
 | CSU06 | Consultar Minhas Turmas | E2E-05, E2E-M1, E2E-04 (navegação)<br>`RF21_PerfilOperacionalTests.MinhasTurmas_UsuarioComAtribuicaoAtiva_SemVinculoDeAtribuicao`<br>`PaginaMinhasTurmas.spec` (5: filtro de situação começando em Ativas; Inativas; Todas na tabela; mensagem de lista vazia por filtro; cabeçalho padrão com o Recarregar)<br>manual Etapa 7.1, passos 6 e 10 (`RNF-21.4-minhas-turmas-usuario.png`); Etapa 7.2, T3 (`RNF-21.4-usuario-com-atribuicao-minhas-turmas.png`); Lote C, T13 a T15 (`RF5-minhas-turmas-filtro-inativas-1366.png`, `RF5-minhas-turmas-filtro-todas-360.png`); Lote D, T9 e T10 (`UI-minhas-turmas-cabecalho-1366.png`, `UI-minhas-turmas-cabecalho-360.png`) | Aprovado | Vínculos Aluno e Professor na API; na tela, o vínculo Aluno é conferido (E2E-05) e o de Professor pela ação Abrir turma (E2E-04, E2E-M1). A conta Usuario com atribuição vê só o vínculo Aluno (RNF 21.4). Filtro de situação na tela, com as turmas ativas por padrão. O responsável de cada turma não tem asserção. Limitação: um vínculo por turma; na conta de perfil Professor ou administrativo com matrícula e atribuição na mesma turma, prevalece o da atribuição, e a turma aparece sem "Minha frequência". |
 | CSU07 | Consultar Minha Frequência | `RF35_RelatorioTests.MinhaFrequencia_SoConsolidadas_EListaPendentes`<br>`PaginaMinhaFrequencia.spec` (2: subtítulo com a turma; voltar para o Painel ou para Minhas Turmas, conforme a tela de origem), `origemNavegacao.spec` (1 dos 7 casos)<br>E2E-M1 (aluno, pelo Painel e por Minhas Turmas)<br>manual Etapas 4.2, passo 4 e 6.3, passo 4; Lote D, T7 e T8 (`UI-minha-frequencia-cabecalho.png`) | Aprovado | Cálculo só com Consolidadas e pendentes à parte (xUnit); a tela abre pela turma (E2E-M1) e foi conferida no manual 4.2. |
-| CSU08 | Gerir Matérias | `PaginaMateriasTurma.spec` (5: cartões na ordem de exibição; criação pelo diálogo; inativação pelo ⋮; nome repetido recusado com o aviso no topo do diálogo; nome vazio junto ao campo; API simulada)<br>`RF26_ListarMateriasTests` (3)<br>E2E-M1 (listagem)<br>manual Etapa 6.4, passo 2; manual G4 (`UI-g4-materia-campo.png`) | Parcial | Listagem e criação pelo diálogo cobertas no front; a listagem por perfil e atribuição, também na API. Nenhum xUnit de `POST`/`PUT /api/materias`; a recusa do nome repetido (FA1) só é exercitada na tela, com a API simulada, e a edição de nome e ordem não tem teste. |
+| CSU08 | Gerir Matérias | `RF24_RF25_MateriaTests` (3: criar grava nome e ordem e recusa o nome repetido na turma, editar altera nome e ordem e recusa o nome de outra matéria da turma, e o Professor com atribuição cria na sua turma e, fora dela ou com perfil Usuario, recebe 403)<br>`PaginaMateriasTurma.spec` (8: cartões na ordem de exibição, criação pelo diálogo, inativação pelo ⋮, 400 da API no topo do diálogo, nome vazio junto ao campo, colunas e ações no computador, diálogos sem a caixa Ativa e edição da matéria inativa sem confirmação, com a API simulada)<br>`RF26_ListarMateriasTests` (3)<br>E2E-M1 (listagem)<br>manual Etapa 6.4, passo 2, e manual G4 (`UI-g4-materia-campo.png`) | Aprovado | Listagem, criação, edição e inativação cobertas. Desde 07/12/2026, a criação e a edição têm xUnit pela API, com a recusa do nome repetido (FA1) contra a API real, e a tela tem o Vitest da criação, da inativação e do aviso do nome repetido. A listagem por perfil e atribuição também está na API. |
 | CSU09 | Gerir Aulas | E2E-04 (cria a aula pela tela, desktop e celular), E2E-M1, E2E-06<br>`RF45_EditarAulaTests` (10: FA1, FA2, FA3)<br>`RF21_PerfilOperacionalTests.CriarAula_ResponsavelComAtribuicaoDeAuxiliar_Retorna400`; `RF30_CadastrarAulaTests` (2)<br>`PaginaAulasTurma.spec` (8), `PaginaPresencasAula.spec` (2), `TagSituacaoAula.spec` (6), `situacaoAula.spec`<br>manual Etapa 3.2, passo 1 (`RF31-CSU09-listagem-tres-tags.png`); Etapa 6.5, passos 1 a 10; Etapa 6.4, passo 4 (`RF34-presencas-desktop.png`); Lote A, T4 a T6 (`CSU09-FA4-presencas-visitantes.png`, `RF31-acao-consolidada-desktop.png`, `RF31-acao-consolidada-360.png`) | Aprovado | Criação pela tela no E2E-04; pela API, responsável com atribuição de Auxiliar é recusado e o Professor é aceito (RNF 21.3). FA1 a FA3 com xUnit, Vitest e manual; FA4 (presenças registradas, somente leitura, com o total de visitantes) pelo botão "Ver presenças" da aula Consolidada no E2E-06 e no `PaginaAulasTurma.spec`, no `PaginaPresencasAula.spec`, no E2E-M1 e em teste manual (`RF34-presencas-desktop.png`, `CSU09-FA4-presencas-visitantes.png`). |
 | CSU10 | Lançar Chamada | E2E-04 (com a altura do cartão do aluno igual com e sem a etiqueta "Sem registro", a 1366 e a 360 px), E2E-M1, E2E-06<br>`RF32_ChamadaTests` (8)<br>`RF21_PerfilOperacionalTests.RegistrarPresenca_UsuarioComAtribuicaoAtiva_Retorna403ENadaGravado`<br>`chamada.spec`, `LinhaChamada.spec`, `PaginaChamadaAula.spec`<br>manual Etapa 6.4, passos 3 e 7 (`RF32-chamada-desktop-1920.png`, `RF32-chamada-toque-duplo-360.png`); Etapa 6.1, passo 1 (`RNF-32.5-dica-observacao.png`); Lote C, T1 a T4 (`RNF-32.6-sem-registro-altura-igual-1366.png`, `RNF-32.6-sem-registro-altura-igual-360.png`) | Aprovado | Marcar, observar (com a orientação da RNF 32.5) e salvar em lote; FA1 (aula fechada) na API e na tela. Visitantes diferente de zero gravados pela API e devolvidos no GET da aula (`RF32_ChamadaTests`); pela tela da chamada, só no front (`chamada.spec` monta o lote com 3). |
 | CSU11 | Consolidar e Reabrir Aula | E2E-04, E2E-M1, E2E-06<br>`RF33_ConsolidarAulaTests` (5), `RF33_NaoRealizadaTests` (4), `RF33_ReabrirAulaTests` (7)<br>`PaginaChamadaAula.spec`, `LinhaChamada.spec`, `PaginaAulasTurma.spec` (FA2 no ⋮ da aba Aulas)<br>manual Etapa 7.2, T2 e T4 (`CSU11-confirmacao-sem-registro.png`, `CSU11-reabrir-preserva.png`, `CSU11-reconsolidada.png`); Etapas 3.1, 3.2, 4.1 e 6.4 | Aprovado | Passos 2 a 6 no E2E-04 e no E2E-M1: a confirmação nomeia quem fica ausente (os dois cancelam nesse ponto) e o E2E-M1 confirma "Salvar e consolidar" com alteração pendente; gravar os nomeados como ausentes ao confirmar está no `PaginaChamadaAula.spec` (API simulada) e no manual 6.4, passo 4. FA1 na API; FA2 na API (400 com presenças), no `PaginaAulasTurma.spec` (a opção "Marcar como Não realizada" só em aula Em aberto sem presenças, três estados; Entrega A da aderência) e nos manuais 3.2 e aderência T5 (`RNF-33.7-*.png`, 2); FA3 (só o Admin; presenças preservadas) no E2E-06 e no xUnit. |
@@ -94,8 +97,8 @@ passo N" (`docs/testes.md`).
 | CSU14 | Consultar Presenças do Aluno | `RF34_PresencasPessoaTests` (5)<br>`PaginaMatriculasTurma.spec` (Histórico pelo ⋮ abre o diálogo, carrega pela pessoa do aluno e mostra só a turma); `DialogHistoricoPresencas.spec` (6: carrega ao abrir, totais só de Consolidadas, cartões no celular, tabela no desktop, recorte da turma pela aba Alunos com aviso, todas as turmas pela tela Pessoas)<br>manual Etapa 2.1 (`RNF-34.3-403-fora-da-turma.png`, `RNF-34.3-200-presencas-filtradas.png`); Etapa 6.1, passo 4 (`RF34-historico-pessoas-consolidadas.png`); Etapa 7.3, D9 ✔ (`CSU14-historico-aluno-professor-desktop.png`, `CSU14-historico-menu-360.png`, `CSU14-historico-aluno-professor-360.png`); Lote B, T4 a T8 (`CSU14-historico-recorte-turma.png`, `CSU14-historico-recorte-turma-360.png`, `CSU14-historico-pessoas-todas-turmas.png`) | Aprovado | Passo 1 pela aba Alunos da Página da Turma (corretiva de 20/10: o Professor consulta pelo mesmo diálogo de Pessoas, que na aba Alunos mostra só as aulas daquela turma e avisa o recorte); passo 2 na API (403 fora das turmas do Professor); passo 3 com data, turma, matéria e situação na tela e turma e situação conferidas no xUnit. |
 | CSU15 | Consultar Relatórios da Turma | `RF35_RelatorioTests.FrequenciaTurma_IgnoraAulasNaoRealizadasEEmAberto`, `FrequenciaTurma_ListaPendentesDeFechamento`, `Acompanhamento_SoConsolidadas_EListaPendentes`, `RankingFaltas_SoConsolidadas_EListaPendentes`, `FrequenciaTurma_MatriculaCriadaDepoisDaAulaConsolidada_NaoAlteraPercentualDaAula`, `FrequenciaTurma_AulaConsolidadaSemRegistro_PercentualZero` (percentual por aula sobre os registros efetivos)<br>`PaginaRelatoriosEbd.spec` (3 dos 7 casos: limiares Atenção e Crítico e faltas seguidas ajustáveis na tela e enviados na consulta, RF36; subtítulo sem o resumo do dia para o Professor)<br>`RF35_FusoHorarioTests.FrequenciaTurma_MatriculaAs23hLocaisDoDiaD_EntraComFimD`, `AulaDeHoje_As21hLocais_NaoEhPendente`, `AulaDeOntem_EhPendente`<br>`BotoesExportacao.spec` (7)<br>E2E-04 (Frequência após consolidar, desktop e celular), E2E-05 (sem exportação; subtítulo do Professor)<br>manual Etapas 4.1 e 4.2; Etapa 7.2, T1 a T3 (`RF35-relatorio-matricula-noite.png`, `CSU15-frequencia-apos-consolidar.png`, `RNF-35.4-professor-sem-exportacao.png`); manual aderência T1 (`RF36-limiar-critico-*.png`, 3), T9 e T10 (`RF35-percentual-aula-*.png`, 9) | Aprovado | Frequência, Acompanhamento e Ranking só com Consolidadas; período no dia civil da igreja; exportação só para a gestão. Desde a Entrega C da aderência, o percentual de cada aula divide presentes pelos registros efetivos da aula, como o geral e o por aluno (CSU15); os limiares de Acompanhamento são ajustáveis na tela (RF36, Entrega A). |
 | CSU16 | Gerir Pessoas | `RF11_PessoaAcessoTests` (5 dos 6 casos: os `ObterPessoa_*`), `RF41_ImportacaoTests` (9), `RF7_RF8_EmailPessoaTests` (4: e-mail único entre pessoas e contas da igreja no cadastro e na edição; pessoa com conta exibe e mantém o e-mail da conta)<br>`RF9_InativarPessoaContaTests` (5 dos 7 casos: `InativarPessoaComConta_InativaAContaRecusaOLoginEDescartaOConvite`, `ReativarPessoa_ContaContinuaInativa`, `InativarPessoaDoUnicoAdmin_Retorna400ENadaMuda`, `InativarOProprioCadastro_Retorna400ENadaMuda`, `InativarPessoa_EncerraAsMatriculasComDataDeSaidaEPreservaAsPresencas`)<br>`pessoasServico.spec` (4), `PaginaPessoasLista.spec` (1 dos 5 casos: guarda do único Admin no topo do diálogo), `DialogImportarPessoas.spec` (2: erro da API e relatório da importação no diálogo), `MenuLateral.spec`<br>E2E-07 (importação), E2E-09 (guardas da inativação), E2E-05<br>manual Etapa 6.1, passo 2 (`RNF-41.3-importacao-conferir.png`); Etapa 7.2, T5 (`RNF-41.3-importacao-conferencia.png`); Etapa 1.3; manual G5 (`RF9-*.png`, 9) | Aprovado | FA1 (importação CSV com duplicidades, RNF 41.3) e a consulta cobertos; cadastro e edição provados pela API nas regras do e-mail (RNFs 7.6 e 8.4, manual G2 T3). FA2 pela API (matrículas encerradas com a data de saída e presenças preservadas; conta inativada, convite descartado e login recusado; reativar a pessoa não reativa a conta; guardas do próprio cadastro e do único Admin), pela tela no E2E-09 (guardas) e em teste manual (inativação e reativação). |
-| CSU17 | Gerir Turmas | `RF19_ListarTurmasTests` (1: o Professor recebe só as turmas com atribuição ativa; a gestão recebe todas)<br>`PaginaTurma.spec` (6, com o link de voltar pela tela de origem), `origemNavegacao.spec` (6 dos 7 casos), `PaginaDepartamentosLista.spec` (2: nome vazio junto ao campo sem chamar a API; nome repetido recusado no topo do diálogo, API simulada), `MenuLateral.spec`<br>E2E-M1 (o Professor abre a turma por Minhas Turmas), E2E-05 (menu do Professor sem Turmas EBD; aberta por Turmas EBD, a turma volta para Turmas EBD depois da troca de aba e da página da aula, e para Minhas Turmas depois de recarregada)<br>manual Etapa 6.4, passo 1 (`RF20-pagina-turma-desktop.png`); manual G4 (`UI-g4-turma-campo.png`, `UI-g4-turma-erro-no-dialogo.png`); Lote B, T1 a T3 e T6 (`CSU17-menu-professor-sem-turmas-ebd.png`); Lote D, T1 a T6 (`UI-turma-voltar-minhas-turmas.png`) | Parcial | FA1 (consultar turma, Página da Turma, RF20) coberto. Do cadastro, só a validação do diálogo Nova Turma (nome vazio e nome repetido). O recorte da listagem por atribuição tem teste na API (`RF19_ListarTurmasTests`); o filtro da tela, a gravação, a edição e a inativação (RF17 a RF19) não têm. |
-| CSU18 | Gerir Atribuições | `RF21_PerfilOperacionalTests.ListarAtribuicoes_PerfilConta_NuloSemContaEIgualAoPerfilComConta` e os 4 casos da RNF 21.4 (seção 3)<br>`RF21_FuncaoAtribuicaoTests` (4: `POST /api/atribuicoes` com Professor e Auxiliar → 200 e função gravada; função fora da lista → 400 em `errors.Funcao` sem gravar, em criar e em editar)<br>`RF22_ReativarAtribuicaoTests` (1); `RF9_PessoaInativaSemAcessoTests.CriarAtribuicao_PessoaInativa_Retorna400ENaoCria`, `ReativarAtribuicao_PessoaInativa_Retorna400EContinuaEncerrada`<br>`PaginaAtribuicoesDepartamento.spec` (3 dos 5 casos: Dropdown de função fechado em Professor e Auxiliar nos diálogos de criar e editar; tags de conta), `atribuicoes.spec` (4), `guardas.spec`, `PaginaTurma.spec`<br>E2E-05<br>manual Etapa 7.1, passos 1 a 3 (`RNF-21.5-*.png`, 3); manual aderência T7a a T7d (`RF21-funcao-lista-fechada-*.png`, 3; `RF21-funcao-antiga-*.png`, 2; `RNF-21.2-400-funcao-invalida.png`); manual G6 (`RNF-9.4-criar-atribuicao.png`, `RNF-9.4-reativar-atribuicao.png`, `RF22-reativar-atribuicao-duplicada.png`) | Parcial | Fluxo principal coberto: inclusão pela API (xUnit, Entrega B da aderência) e pela tela (manual 7.1 e T7), função em lista fechada Professor/Auxiliar (RF21), efeito perfil × atribuição (21.4). A edição da função tem xUnit e manual (T7b). FA2 (pessoa inativa) com xUnit e teste manual. O FA1 tem xUnit pela API (`RF22_ReativarAtribuicaoTests`: encerrar devolve 204 e a atribuição deixa de contar como ativa); pela tela, aparece só como limpeza nos manuais 7.1, passo 10, e D6, passo 6, sem resultado esperado nem print; não há asserção da data de fim nem teste da confirmação na tela. |
+| CSU17 | Gerir Turmas | `RF17_RF18_TurmaTests` (3: cadastrar grava a turma ativa e recusa o nome repetido, editar altera o nome e inativar mantém a turma na listagem como inativa, e cadastrar e editar como Professor → 403 e nada muda)<br>`RF19_ListarTurmasTests` (1: o Professor recebe só as turmas com atribuição ativa, e a gestão recebe todas)<br>`PaginaDepartamentosLista.spec` (13: abre só as ativas, e Inativas, Todas e a busca filtram a lista, Nova turma e Editar com o diálogo, Inativar pede confirmação, nome vazio junto ao campo, 400 no topo do diálogo, filtros no endereço e cartões no celular, com a API simulada), `PaginaTurma.spec` (6, com o link de voltar pela tela de origem), `origemNavegacao.spec` (6 dos 7 casos), `MenuLateral.spec`<br>E2E-M1 (o Professor abre a turma por Minhas Turmas), E2E-05 (menu do Professor sem Turmas EBD e, aberta por Turmas EBD, a turma volta para Turmas EBD depois da troca de aba e da página da aula, e para Minhas Turmas depois de recarregada)<br>manual Etapa 6.4, passo 1 (`RF20-pagina-turma-desktop.png`)<br>manual G4 (`UI-g4-turma-campo.png`, `UI-g4-turma-erro-no-dialogo.png`)<br>Lote B, T1 a T3 e T6 (`CSU17-menu-professor-sem-turmas-ebd.png`)<br>Lote D, T1 a T6 (`UI-turma-voltar-minhas-turmas.png`) | Aprovado | FA1 (consultar turma, Página da Turma, RF20) coberto. Desde 07/12/2026, a gravação, a edição e a inativação (RF17 a RF19) têm xUnit pela API, com o 403 do Professor, e a tela tem o Vitest do filtro, da edição e da inativação com a confirmação. O recorte da listagem por atribuição também está na API. |
+| CSU18 | Gerir Atribuições | `RF21_PerfilOperacionalTests.ListarAtribuicoes_PerfilConta_NuloSemContaEIgualAoPerfilComConta` e os 4 casos da RNF 21.4 (seção 3)<br>`RF21_FuncaoAtribuicaoTests` (4: `POST /api/atribuicoes` com Professor e Auxiliar → 200 e função gravada; função fora da lista → 400 em `errors.Funcao` sem gravar, em criar e em editar)<br>`RF22_ReativarAtribuicaoTests` (1), `RF22_EncerrarAtribuicaoTests` (2: encerrar grava a data de fim, mantém a atribuição no histórico e tira o acesso do Professor, e criar, editar e encerrar como Professor → 403 e nada muda); `RF9_PessoaInativaSemAcessoTests.CriarAtribuicao_PessoaInativa_Retorna400ENaoCria`, `ReativarAtribuicao_PessoaInativa_Retorna400EContinuaEncerrada`<br>`PaginaAtribuicoesDepartamento.spec` (6 dos 12 casos: Dropdown de função fechado em Professor e Auxiliar nos diálogos de criar e editar, tags de conta, Encerrar pede confirmação, encerra e recarrega, Salvar com o encerramento pede confirmação e Cancelar não grava), `atribuicoes.spec` (4), `guardas.spec`, `PaginaTurma.spec`<br>E2E-05<br>manual Etapa 7.1, passos 1 a 3 (`RNF-21.5-*.png`, 3); manual aderência T7a a T7d (`RF21-funcao-lista-fechada-*.png`, 3; `RF21-funcao-antiga-*.png`, 2; `RNF-21.2-400-funcao-invalida.png`); manual G6 (`RNF-9.4-criar-atribuicao.png`, `RNF-9.4-reativar-atribuicao.png`, `RF22-reativar-atribuicao-duplicada.png`) | Aprovado | Fluxo principal coberto: inclusão pela API (xUnit, Entrega B da aderência) e pela tela (manual 7.1 e T7), função em lista fechada Professor/Auxiliar (RF21), efeito perfil × atribuição (21.4). A edição da função tem xUnit e manual (T7b). FA2 (pessoa inativa) com xUnit e teste manual. O FA1 tem xUnit pela API: encerrar grava a data de fim, a atribuição fica no histórico e o Professor perde o acesso à turma (`RF22_EncerrarAtribuicaoTests`, desde 07/12/2026), e reativar volta a contar como ativa (`RF22_ReativarAtribuicaoTests`). Na tela, o Vitest confere a confirmação antes de encerrar. |
 | CSU19 | Gerir Usuários | `RF13_UsuarioTests` (12: senha só como hash; 403 de Professor em GET, POST e PATCH; 403 de Pastor e Superintendente; criação grava o e-mail da conta no cadastro da pessoa e recusa e-mail de outra; PATCH do e-mail de acesso troca o login, iguala o cadastro e invalida o convite, recusa e-mail em uso e 403 de Professor)<br>`RF14_UltimoAdminTests` (6), `RF14_PerfilAlteradoTests` (3)<br>`RF9_InativarPessoaContaTests.ContaInativadaComTokenValido_Recebe401EmRotaAutenticada`; `RF9_PessoaInativaSemAcessoTests.CriarConta_PessoaInativa_Retorna400ENaoCria`, `ReativarConta_PessoaInativa_Retorna400EContaContinuaInativa`<br>`RF39_RF40_ConviteTests.GerarConvite_GuardaSoHash`, `GerarConvite_ComoProfessor_Retorna403`, `GerarNovoConvite_InvalidaAnterior`, `GerarConvite_SenhaAtualContinuaValidaAteOUso`, `ListarEObter_AposGerarConvite_NaoDevolvemToken`, `Inativar_DescartaConvitePendente_EReativarNaoORecria`<br>`RF42_TermoTests.MeusDados_EUsuarios_IncluemAceite`<br>`PaginaUsuariosLista.spec` (3 dos 6 casos: coluna Termo com versão e data e hora do aceite, pendente sem data; Novo usuário com o e-mail da pessoa preenchido; Editar usuário com o e-mail editável, enviado só quando muda), `termoUsuario.spec` (4)<br>`MenuLateral.spec`<br>E2E-08, E2E-03, E2E-05<br>manual Etapa 2.3 (`RNF-14.3-400-ultimo-admin.png`); Etapa 5.2, passo 6 (`RF43-usuarios-coluna-termo.png`); manual aderência T2 (`RNF-43.1-usuarios-data-aceite.png`, `-360.png`); Etapa 7.2, T6 (`RNF-14.3-perfil-ultimo-admin.png`); Etapa 7.3, D1 ✔ (`RNF-39.2-token-exibido-uma-vez.png`, `RNF-39.2-listagem-sem-token.png`) e D4 ✔ (`RNF-13.4-login-senha-manual-termo-pendente.png`); manual G2 T1, T2 e T6 (`RF13-conta-preenche-pessoa.png`, `RF13-pessoa-sem-email-recebe-conta.png`, `RF14-email-alterado.png`, `RF14-convite-invalidado.png`); Etapa 7.3, D3 ✔ (`RNF-40.2-conta-reativada-sem-convite.png`); manual G4 (`UI-g4-usuario-campos.png`); manual G5 (`RNF-14.4-sessao-encerrada.png`); manual G6 (`RNF-14.5-401-perfil-alterado.png`, `RNF-9.4-criar-conta.png`, `RNF-9.4-reativar-conta.png`) | Aprovado | Listagem com o aceite (versão e, desde a Entrega A da aderência, data e hora, RNF 43.1), edição (perfil, situação e, desde a Corretiva G2, e-mail de acesso), último Admin e convite (FA1) cobertos; criação com senha e com convite provada pela API, e o token fora das leituras. O diálogo Novo Usuário — por convite, com o link exibido uma vez, e com senha definida pelo Admin — foi exercitado pela tela nos manuais D1 e D4 (22/10). FA2 (editar conta, com a sessão encerrada na inativação e na troca de perfil, RNFs 14.4 e 14.5) e FA3 (pessoa inativa, RNF 9.4) com xUnit e teste manual. |
 | CSU20 | Resetar Senha de Usuário | `RF39_RF40_ConviteTests` (6 dos 11 casos: `GerarConvite_GuardaSoHash`, `GerarNovoConvite_InvalidaAnterior`, `GerarConvite_SenhaAtualContinuaValidaAteOUso`, `Ativar_SegundaVez_Retorna400`, `GerarConvite_ComoProfessor_Retorna403`, `ResetarSenha_RotaRemovida_Retorna404`)<br>`RF42_TermoTests.PrimeiroAcesso_ContaComAceiteVigente_ValidacaoInformaEAtivaSemAceiteSemDuplicar`, `PrimeiroAcesso_ContaComAceiteVigente_VersaoEnviadaNaoDuplica` (passo 5)<br>manual Etapa 2.4, passos 1 e 2; evidência da 2.4 por curl (`RNF-15.3-404-resetar-senha.png`); Etapa 7.3, D2 ✔ (`RNF-39.4-convite-anterior-invalidado.png`); manual Entrega G (`RF40-redefinicao-sem-novo-aceite.png`, `RF40-redefinicao-aceite-mantido.png`) | Aprovado | Redefinir acesso gera um convite de uso único, que invalida o anterior; a senha nunca é digitada pelo Admin (RNF 15.3); no passo 5, a conta com aceite da versão vigente define a nova senha sem novo aceite (RNF 40.5). |
 | CSU21 | Consultar Resumo do Dia | `RF35_RelatorioTests.ResumoDia_SomaSoConsolidadas`, `ResumoDia_EmAbertoDeHoje_NaoEhPendente`, `ResumoDia_ComoProfessor_Retorna403`<br>`RF35_FusoHorarioTests.AulaDeHoje_As21hLocais_NaoEhPendente`, `AulaDeOntem_EhPendente`<br>E2E-05 (aba ausente para o Professor)<br>manual Etapa 4.2, passo 3 (`RNF-38.4-resumo-dia-situacoes.png`) | Aprovado | Totais só de Consolidadas, listas separadas de Não realizadas e pendentes, situação por turma e 403 do Professor. |
@@ -103,14 +106,13 @@ passo N" (`docs/testes.md`).
 | CSU23 | Aceitar Termo de Uso e Sigilo | E2E-01, E2E-02, E2E-03<br>`RF42_TermoTests` (15 dos 19 casos: `Vigente_*` (3), `Login_SemAceiteVigente_RetornaTermoPendente`, `Aceitar_*` (4), `RegistrarAdmin_*` (2), `PrimeiroAcesso_*` (4), `Servico_RegistrarGuardaIpSoParaAuditoria`)<br>`Etapa1_AceiteTermoTests.AceiteTermo_Gravado_PersisteTodosOsCampos`; `RF2_GateTermoTests.AposAceite_RotasLiberadas`<br>`TermoUsoSigilo.spec` (9), `guardas.spec`, `autenticacaoStore.spec`<br>manual Etapa 5.1 (`RF42-registro-aceite-hash-meio-ip.png`); Etapa 5.2 (`RF42-tela-termo.png`, `RNF-42.1-concluir-desabilitado.png`) | Aprovado | Os três caminhos de aceite (cadastro inicial, primeiro acesso, login) de ponta a ponta; registro com versão, hash SHA-256, data, IP e meio. |
 | CSU24 | Editar Dados da Igreja | `RF44_IgrejaTests` (8, com `Atualizar_CampoOmitido_ViraNulo` e o 403 de Pastor e Superintendente)<br>`guardas.spec` (Professor em `/igreja` volta ao Painel com o aviso "Este recurso é restrito a administradores."; Admin abre sem aviso)<br>`MenuLateral.spec`, `TermoUsoSigilo.spec`, `PaginaIgreja.spec` (2: nome vazio junto ao campo sem chamar a API; 400 da API no topo do formulário)<br>manual Etapa 6.2, passos 1 a 5 (`RF44-tela-igreja.png`, `RF44-termo-contato-atualizado.png`, `RNF-44.1-*`, `RNF-44.2-*`, `RNF-44.3-*`); Etapa 7.3, D10 ✔ (`CSU24-FA2-aviso-restrito-admin.png`) | Aprovado | Fluxo principal e FA1 (dados inválidos) cobertos; o contato novo aparece no termo sem novo aceite (RNF 44.5); o PUT substitui os cinco campos. FA2: a recusa está provada na API (só o Admin, só a própria igreja) e, desde a corretiva de 20/10, a tela informa que o recurso é restrito a administradores. |
 
-**Resumo:** 20 Aprovados, 4 Parciais, nenhum Não coberto. Na 7.3 (22/10/2026) eram 15 e 9; o CSU19
-passou a Aprovado com os manuais D1 e D4 (22/10) e, com as entregas de aderência (seção 7), o
-CSU05 (edição de Meus Dados validada e testada) e o CSU12 (FA1 com data de saída e histórico
-preservado) passaram a Aprovado em 31/10/2026. Em 08/11/2026, com os testes manuais das Corretivas
-G5 e G6 e o E2E-09, passaram a Aprovado o CSU04 (painéis do Professor e da gestão) e o CSU16 (FA2,
-inativar e reativar) e, com a validação do Cadastro Inicial junto aos campos, o CSU01 (FA1); o
-CSU12 continua Aprovado, com o FA2 do lote 4 (pessoa inativa) coberto por xUnit e teste manual.
-Continuam Parciais: CSU03, CSU08, CSU17 e CSU18.
+**Resumo:** 24 Aprovados, nenhum Parcial, nenhum Não coberto. Na 7.3 (22/10/2026) eram 15 e 9. O CSU19
+passou a Aprovado com os manuais D1 e D4 (22/10) e, com as entregas de aderência (seção 7), o CSU05 (edição de Meus
+Dados validada e testada) e o CSU12 (FA1 com data de saída e histórico preservado) passaram a Aprovado em 31/10/2026.
+Em 08/11/2026, com os testes manuais das Corretivas G5 e G6 e o E2E-09, passaram a Aprovado o CSU04 (painéis do
+Professor e da gestão) e o CSU16 (FA2, inativar e reativar) e, com a validação do Cadastro Inicial junto aos campos, o
+CSU01 (FA1). Em 07/12/2026, com o E2E-10 e os testes da API e da tela de matérias, turmas e encerramento de
+atribuições, passaram a Aprovado o CSU03, o CSU08, o CSU17 e o CSU18.
 
 ### 2.2 Lacunas por caso de uso
 
@@ -120,17 +122,11 @@ comportamentos implementados sem prova registrada; nenhuma é um defeito conheci
 - **CSU01** — precondição "igreja ainda sem cadastro".
 - **CSU02** — asserção automatizada da mensagem de credenciais inválidas na tela; validade de oito
   horas do token.
-- **CSU03** — Sair pelo menu → tela de login; cookie expirado na resposta e 401 na requisição
-  seguinte.
-- **CSU04** — asserção automatizada dos números dos painéis de gestão e do Professor (conferidos em
-  teste manual).
 - **CSU05** — cenário Playwright da edição (xUnit do `PUT`, Vitest da tela e o manual T4 cobrem o
   fluxo); o 400 da API exibido no campo pela tela só no manual T4.
 - **CSU06** — o responsável de cada turma; vínculo Auxiliar para conta Professor.
-- **CSU07** — asserção automatizada dos números e do histórico na tela (o E2E-M1 só abre a tela;
-  os números estão no xUnit e o manual 4.2, passo 4, conferiu a tela).
-- **CSU08** — `POST`/`PUT /api/materias`, inclusive a recusa do nome repetido na API; edição de nome e
-  ordem.
+- **CSU07** — asserção automatizada do histórico na tela (os números estão no xUnit e no
+  `PaginaMinhaFrequencia.spec`, com a API simulada).
 - **CSU09** — recusa direta do `DELETE` de aula Não realizada (a tela não oferece a operação).
 - **CSU10** — gravação de visitantes diferente de zero pela tela da chamada; totais da aula na
   API após o lote; FA1 de aula Não realizada pela tela (só manual 3.2).
@@ -140,23 +136,19 @@ comportamentos implementados sem prova registrada; nenhuma é um defeito conheci
   xUnit do `DELETE` da matrícula gravando a data de saída (o xUnit inativa a matrícula no banco
   com a data e prova o histórico preservado; a rota foi exercitada nos manuais T6 e T8a).
 - **CSU13** — recusa do vínculo repetido pela API real (a tela não oferece a pessoa já vinculada, e o
-  Vitest simula o 400); 403 de perfil não gestor no `POST`/`DELETE` de parentesco (RNF 12.1).
+  Vitest simula o 400).
 - **CSU14** — data e matéria de cada registro na API (o xUnit confere a turma e a situação da
   aula; a tela os exibe, conferidos no Vitest do componente); cenário Playwright do Histórico pela
   aba Alunos, desktop e celular (Vitest com API simulada e o manual D9).
-- **CSU15** — 403 de Professor sem atribuição nos relatórios de turma; seleção de período pela
-  tela; conteúdo do CSV e da impressão; gráfico de evolução.
+- **CSU15** — conteúdo da impressão e gráfico de evolução.
 - **CSU16** — cadastro com sucesso sem asserção própria (o `POST /api/pessoas` roda como preparação
-  dos cenários Playwright e, pela tela, no teste manual); busca e filtros só em teste manual.
-- **CSU17** — filtro da listagem na tela, gravação de turma nova, edição e inativação de turma (RF17
-  a RF19); 403 de perfil não gestor (RNFs 17.1/18.1).
-- **CSU18** — FA1: data de fim gravada e confirmação na tela; 403 de perfil não gestor (RNF 21.1).
+  dos cenários Playwright e, pela tela, no teste manual).
 - **CSU20** — cenário Playwright que confira Redefinir acesso (o E2E-M4 aciona o botão e abre o
   diálogo do convite só para medir a largura).
-- **CSU21** — cenário Playwright que confira o conteúdo da aba Resumo do dia (o E2E-M5 só abre a
-  aba e mede a largura).
-- **CSU22** — senha curta na tela; convite expirado pela tela (só na API).
-- **CSU23** — data de vigência exibida.
+- **CSU21** — cenário Playwright que confira o conteúdo da aba Resumo do dia (o E2E-M5 e o E2E-M3 só
+  abrem a aba e medem a largura, o E2E-M3 com linhas na tabela).
+- **CSU22** — senha curta na tela e convite expirado pela tela contra a API real (o Vitest simula o
+  400 do link recusado).
 - **CSU24** — cenário Playwright da edição e do aviso do FA2 (Vitest da guarda e o manual D10).
 
 ## 3. Segurança — RNF → teste → evidência
@@ -177,9 +169,9 @@ blocos das Corretivas G5 e G6 no mesmo arquivo.
 | 21.4 | Perfil define a área; atribuição define as turmas | `RF21_PerfilOperacionalTests.ListarAulas_UsuarioComAtribuicaoAtiva_Retorna403`, `RegistrarPresenca_UsuarioComAtribuicaoAtiva_Retorna403ENadaGravado`, `ListarAulas_ProfessorComAtribuicaoAtiva_Retorna200`, `MinhasTurmas_UsuarioComAtribuicaoAtiva_SemVinculoDeAtribuicao`; E2E-05; `guardas.spec` | ✔ `RNF-21.4-403-post-presencas.png`, `RNF-21.4-minhas-turmas-usuario.png`, `RNF-21.4-usuario-com-atribuicao-minhas-turmas.png` | Coberta |
 | 21.3 | Professor e Auxiliar operam igual; só o Professor é responsável da aula | `RF21_PerfilOperacionalTests.OperarTurma_ContaProfessorComAtribuicaoDeAuxiliar_Permitido` (conta Professor de função Auxiliar lista e cadastra aula); `CriarAula_ResponsavelComAtribuicaoDeAuxiliar_Retorna400` (POST); `RF45_EditarAulaTests.Editar_ProfessorSemAtribuicaoDeProfessor_Retorna400` (PUT, responsável sem atribuição) | ✔ D6: `RNF-21.3-seletor-so-professores.png`, `RNF-21.3-400-auxiliar-responsavel.png` | Coberta |
 | 21.5 (Usabilidade na monografia) | Sinalizar atribuição sem conta ou com perfil Usuário | `RF21_PerfilOperacionalTests.ListarAtribuicoes_PerfilConta_NuloSemContaEIgualAoPerfilComConta`; `atribuicoes.spec` (4); `PaginaAtribuicoesDepartamento.spec` | ✔ `RNF-21.5-tag-conta-usuario.png`, `RNF-21.5-tag-sem-conta.png`, `RNF-21.5-atribuicoes-360.png` | Coberta |
-| 24.1, 25.1, 26.1, 27.1–33.1, 35.1–37.1, 45.1 | Gestão ou atribuição ativa na turma | Professor sem atribuição → 403: `RF26_ListarMateriasTests` (3: gestão lista, Professor com atribuição ativa lista, Professor sem atribuição e conta Usuário com atribuição → 403; 26.1), `RF28_DisponiveisTests.PessoasDisponiveis_ProfessorSemAtribuicaoNaTurma_Retorna403` (28.1), `RF33_ConsolidarAulaTests.Consolidar_ProfessorSemAtribuicaoNaTurma_Retorna403` e `RF33_NaoRealizadaTests.MarcarNaoRealizada_ProfessorSemAtribuicaoNaTurma_Retorna403` (33.1), `RF45_EditarAulaTests.Editar_ProfessorDeOutraTurma_Retorna403` (45.1); conta Usuario com atribuição → 403 pelo perfil: `RF21_PerfilOperacionalTests.ListarAulas_UsuarioComAtribuicaoAtiva_Retorna403` (31.1), `RegistrarPresenca_UsuarioComAtribuicaoAtiva_Retorna403ENadaGravado` (32.1); caminhos positivos no E2E-04 | ✔ `RNF-21.4-403-post-presencas.png` (mesmo guarda da turma; exemplo da família) | Parcial: 24.1, 25.1, 27.1, 29.1, 30.1, 35.1, 36.1 e 37.1 sem 403 próprio; 31.1 e 32.1 sem o caso "Professor sem atribuição" |
-| 7.1, 8.1, 9.1, 10.1, 12.1, 17.1, 18.1, 21.1, 22.1, 38.1, 41.1 | Operações só da gestão (Admin, Pastor, Superintendente) | `RF35_RelatorioTests.ResumoDia_ComoProfessor_Retorna403` (38.1); E2E-05 (`GET /api/pessoas` → 403, 10.1; sem Resumo do dia); `MenuLateral.spec`; `guardas.spec`; `PaginaTurma.spec` | ✔ `RNF-35.4-professor-sem-exportacao.png` | Parcial: 12.1, 17.1 e 18.1 sem teste; 7.1, 8.1, 9.1, 21.1, 22.1 e 41.1 só com a restrição testada no front |
-| 7.2, 8.2, 11.2 | Dados pessoais por perfil e atribuição | `RF11_PessoaAcessoTests` (6, todos de leitura); E2E-05; `MenuLateral.spec` | ✔ `RNF-11.3-403-fora-da-turma.png`, `RNF-11.3-200-dto-reduzido.png` | Parcial: `POST`/`PUT /api/pessoas` com perfil não gestor sem teste |
+| 24.1, 25.1, 26.1, 27.1–33.1, 35.1–37.1, 45.1 | Gestão ou atribuição ativa na turma | Professor sem atribuição → 403: `RF26_ListarMateriasTests` (3: gestão lista, Professor com atribuição ativa lista, Professor sem atribuição e conta Usuário com atribuição → 403; 26.1), `RF28_DisponiveisTests.PessoasDisponiveis_ProfessorSemAtribuicaoNaTurma_Retorna403` (28.1), `RF33_ConsolidarAulaTests.Consolidar_ProfessorSemAtribuicaoNaTurma_Retorna403` e `RF33_NaoRealizadaTests.MarcarNaoRealizada_ProfessorSemAtribuicaoNaTurma_Retorna403` (33.1), `RF45_EditarAulaTests.Editar_ProfessorDeOutraTurma_Retorna403` (45.1); conta Usuario com atribuição → 403 pelo perfil: `RF21_PerfilOperacionalTests.ListarAulas_UsuarioComAtribuicaoAtiva_Retorna403` (31.1), `RegistrarPresenca_UsuarioComAtribuicaoAtiva_Retorna403ENadaGravado` (32.1); caminhos positivos no E2E-04<br>`RF24_RF25_MateriaTests.ProfessorComAtribuicao_CriaNaSuaTurma_EForaDelaOuComPerfilUsuarioRecebe403` (24.1, 25.1)<br>`RF27_RF37_ProfessorSemAtribuicaoTests` (6: matricular e inativar matrícula, 27.1 e 29.1, cadastrar e listar aulas, 30.1 e 31.1, abrir e salvar a chamada, 32.1, e frequência, acompanhamento e ranking de faltas, 35.1 a 37.1. O mesmo Professor recebe 200 na turma em que tem atribuição, e nada muda no banco nas escritas) | ✔ `RNF-21.4-403-post-presencas.png` (mesmo guarda da turma; exemplo da família) | Coberta |
+| 7.1, 8.1, 9.1, 10.1, 12.1, 17.1, 18.1, 21.1, 22.1, 38.1, 41.1 | Operações só da gestão (Admin, Pastor, Superintendente) | `RF35_RelatorioTests.ResumoDia_ComoProfessor_Retorna403` (38.1); E2E-05 (`GET /api/pessoas` → 403, 10.1; sem Resumo do dia); `MenuLateral.spec`; `guardas.spec`; `PaginaTurma.spec`<br>`RF7_RF12_RF41_EscritaSoDaGestaoTests` (6: Professor e Usuario recebem 403 ao cadastrar, editar e inativar pessoa, 7.1, 8.1 e 9.1, ao adicionar e remover parentesco, 12.1, e ao importar o CSV, 41.1, e nada muda no banco)<br>`RF17_RF18_TurmaTests.CadastrarEEditar_ComoProfessor_Retorna403ENadaMuda` (17.1, 18.1)<br>`RF22_EncerrarAtribuicaoTests.CriarEditarEEncerrar_ComoProfessor_Retorna403ENadaMuda` (21.1, 22.1) | ✔ `RNF-35.4-professor-sem-exportacao.png` | Coberta |
+| 7.2, 8.2, 11.2 | Dados pessoais por perfil e atribuição | `RF11_PessoaAcessoTests` (6, todos de leitura); E2E-05; `MenuLateral.spec`<br>`RF7_RF12_RF41_EscritaSoDaGestaoTests.Pessoas_CadastrarEditarEInativar_SemPerfilDeGestao_Retorna403ENadaMuda` (2: Professor e Usuario, cada um com uma pessoa que pode ler) | ✔ `RNF-11.3-403-fora-da-turma.png`, `RNF-11.3-200-dto-reduzido.png` | Coberta |
 | 9.3 | Inativar a pessoa inativa a conta e descarta o convite; reativar a pessoa não reativa a conta; não se inativa o próprio cadastro nem a pessoa do único Admin ativo | `RF9_InativarPessoaContaTests` (4 dos 7 casos: `InativarPessoaComConta_InativaAContaRecusaOLoginEDescartaOConvite`, `ReativarPessoa_ContaContinuaInativa`, `InativarPessoaDoUnicoAdmin_Retorna400ENadaMuda`, `InativarOProprioCadastro_Retorna400ENadaMuda`); `PaginaPessoasLista.spec` (1 dos 5 casos: guarda do único Admin no topo do diálogo); E2E-09 | ✔ manual G5: `RF9-*.png` (9) | Coberta |
 | 9.4 | Pessoa inativa não recebe conta nem função: recusa criar ou reativar a conta, criar ou reativar uma atribuição e matricular, orientando a reativar o cadastro antes | `RF9_PessoaInativaSemAcessoTests` (5) | ✔ manual G6: `RNF-9.4-*.png` (6) | Coberta |
 | 13.1, 14.1, 15.1, 16.1, 39.1 | Gestão de usuários só pelo Administrador | `RF13_UsuarioTests.RotasDeUsuarios_ComoProfessor_Retorna403` (GET, POST, PATCH) e `ListarUsuarios_ComoPastorOuSuperintendente_Retorna403` (2), ambos com o corpo `{ mensagem }` do 403; `RF39_RF40_ConviteTests.GerarConvite_ComoProfessor_Retorna403`; E2E-05; `MenuLateral.spec`; `guardas.spec` (aviso em `/igreja`; a mesma guarda `requerAdmin` protege `/usuarios`, conferido no manual D10, passo 2) | ✔ D5: `RNF-13.1-403-professor-api-usuarios.png` (Console: 403 com `{ mensagem }`), `RNF-13.1-403-professor-api-usuarios-network.png` (aba Network) | Coberta |
@@ -197,10 +189,12 @@ blocos das Corretivas G5 e G6 no mesmo arquivo.
 | 42.3 | Aceite imutável, ligado ao usuário e à igreja | `Etapa1_AceiteTermoTests.AceiteTermo_Gravado_PersisteTodosOsCampos`, `Usuario_ComAceiteRegistrado_NaoPodeSerExcluido`; `RF42_TermoTests.Aceitar_GravaHashDaVersaoEMeio`, `Aceitar_SegundaVezDaMesmaVersao_NaoDuplicaRegistro` | ✔ `RF42-registro-aceite-hash-meio-ip.png` | Coberta |
 | 43.2 | O usuário vê o próprio aceite; o Admin, os da igreja | `RF42_TermoTests.MeusDados_EUsuarios_IncluemAceite`; `RF13_UsuarioTests.RotasDeUsuarios_ComoProfessor_Retorna403` (GET) | ✔ `RF43-meus-dados-termo.png`, `RF43-usuarios-coluna-termo.png` | Coberta |
 | 44.1, 44.2 | Editar a igreja: só o Admin, só a própria | `RF44_IgrejaTests.Atualizar_ComoProfessor_Retorna403`, `Atualizar_ComoPastorOuSuperintendente_Retorna403` (2), `Atualizar_OutraIgreja_Retorna403`; `guardas.spec` (aviso na rota `/igreja`) | ✔ `RNF-44.1-403-perfil-sem-permissao.png`, `RNF-44.2-403-outra-igreja.png`; ✔ D10: `CSU24-FA2-aviso-restrito-admin.png` | Coberta |
-| 1.1, 7.4, 17.3 | Isolamento dos dados entre igrejas | `RF33_ReabrirAulaTests.Reabrir_AulaDeOutraIgreja_Retorna404` (aula); `RF44_IgrejaTests.Atualizar_OutraIgreja_Retorna403` (igreja); `RF21_PerfilOperacionalTests.CriarIgreja_RotaRemovida_Retorna404` (1.1: a igreja só nasce pelo cadastro inicial). Os 3 casos de 404 uniforme do RF21 usam id inexistente e não cruzam igrejas | ✔ `RNF-44.2-403-outra-igreja.png`, `RF1-404-post-igrejas-removido.png` | Parcial: pessoa (7.4) e turma (17.3) de outra igreja sem teste próprio |
+| 1.1, 7.4, 17.3 | Isolamento dos dados entre igrejas | `RF33_ReabrirAulaTests.Reabrir_AulaDeOutraIgreja_Retorna404` (aula); `RF44_IgrejaTests.Atualizar_OutraIgreja_Retorna403` (igreja); `RF21_PerfilOperacionalTests.CriarIgreja_RotaRemovida_Retorna404` (1.1: a igreja só nasce pelo cadastro inicial). Os 3 casos de 404 uniforme do RF21 usam id inexistente e não cruzam igrejas<br>`RF7_RF17_IsolamentoIgrejaTests` (2: pessoa e turma de outra igreja não aparecem, não abrem e não são alteradas) | ✔ `RNF-44.2-403-outra-igreja.png`, `RF1-404-post-igrejas-removido.png` | Coberta |
 | 2.5, 42.1 (Conformidade Legal na monografia) | Termo aceito antes de qualquer operação | `RF2_GateTermoTests` (10); `RF42_TermoTests` (aceite no cadastro inicial e no primeiro acesso); E2E-01 a E2E-03 | ✔ `RNF-2.5-403-termo-pendente.png`, `RNF-2.5-redirecionamento-termo.png`, `RNF-42.1-*.png` | Coberta |
 
-**Resumo:** 32 linhas; 28 cobertas e 4 parciais. As parciais estão na seção 5.
+**Resumo:** 32 linhas, todas cobertas. As 4 linhas que eram parciais ganharam teste próprio em 07/12/2026
+(isolamento entre igrejas, turmas, matérias e atribuições) e em 19/12/2026 (pessoas, parentescos, importação e Professor
+sem atribuição), seção 5.
 
 ### 3.1 Notas de Segurança
 
@@ -223,7 +217,13 @@ blocos das Corretivas G5 e G6 no mesmo arquivo.
   porta publicada) e cópia
   semanal do backup para fora do servidor por `scp`. Procedimento em `deploy/README.md`, seção
   Hardening. Prints `SEG-ssh-sem-senha.png`, `SEG-fail2ban-status.png`,
-  `SEG-unattended-upgrades.png`, `SEG-portas-expostas.png`.
+  `SEG-unattended-upgrades.png`, `SEG-portas-expostas.png`. Conferido de novo na publicação de 19/12/2026: o UFW libera
+  OpenSSH, 80/tcp, 443/tcp e 443/udp, e só o Caddy publica porta (`SEG-portas-expostas-20261219.png`).
+- **Caddy sem root (19/12/2026).** Desde a publicação de 19/12/2026, o contêiner do Caddy roda com o usuário `caddy`
+  (UID 1000), não mais como root. As portas 80 e 443 abrem sem privilégio porque o Docker libera as portas baixas
+  dentro do contêiner. Os volumes criados como root na publicação anterior tiveram o dono trocado uma vez, pelo passo
+  do `deploy/README.md`, e o certificado existente foi reaproveitado. A verificação de configuração do Trivy deixou de
+  apontar a imagem como root (seção 8.5). Print `SEG-caddy-sem-root-vps-healthy-uid-1000.png`.
 - **403 por perfil (`[Authorize(Roles)]`).** Desde a corretiva de 20/10, sai com o corpo
   `{ "mensagem": "Você não tem permissão para esta operação." }` (`RespostaAutorizacaoHandler`),
   como os demais 403 da API (guarda da turma, acesso a pessoas, Resumo do dia, igreja de outro
@@ -263,31 +263,28 @@ blocos das Corretivas G5 e G6 no mesmo arquivo.
 | Seção 5.1 — persistência e integridade do modelo | Modelo conforme o DER; valores padrão; FKs obrigatórias, exceto a pessoa vinculada à conta, com exclusão restrita em Parentescos e AceitesTermo e em cascata nas demais (pessoas e turmas são inativadas, não excluídas) | `Etapa1_SituacaoAulaTests` (4), `Etapa1_PessoaEnxutaTests` (2), `Etapa1_AceiteTermoTests.AceiteTermo_Gravado_PersisteTodosOsCampos`, `Usuario_ComAceiteRegistrado_NaoPodeSerExcluido`; manual Etapa 1 (banco limpo) | — | Aprovado |
 | Seção 5.1 — dados inválidos | Entrada inválida recusada sem gravar; PUT substitui os campos | `RF44_IgrejaTests.Atualizar_NomeVazio_Retorna400ComErroDoCampo`, `Atualizar_EmailInvalido_Retorna400ComErroDoCampo` (400 com o erro no campo), `Atualizar_CampoOmitido_ViraNulo`; `RF4_MeusDadosTests` (6 dos 8 casos: e-mail, UF e CEP inválidos → 400 por campo sem gravar; e-mail diferente do da conta → 400 sem gravar; e-mail vazio → 204 mantendo o da conta; RNF 4.3); `RF21_FuncaoAtribuicaoTests.Criar_FuncaoForaDaLista_Retorna400ENadaGravado`, `Atualizar_FuncaoForaDaLista_Retorna400EFuncaoNaoMuda` (função fora da lista → 400 sem gravar); `RF41_ImportacaoTests.Importar_MaisDe1000Linhas_Retorna400` (nada gravado), `Importar_ColunaForaDoModelo_Ignorada`; `RF42_TermoTests.RegistrarAdmin_SemAceite_Retorna400`, `Aceitar_VersaoDiferenteDaVigente_Retorna400` (nada gravado); `Etapa0_FumacaTests.Login_ComSenhaErrada_Retorna400` | ✔ `RNF-44.3-400-email-invalido.png` | Aprovado |
 | Seção 5.1 — cópia e restauração dos dados (registro do projeto, 6.17) | `pg_dump` (formato custom) → `pg_restore` num banco novo → API apontada para ele → login, listagem e escrita conferidos | Manual: roteiro C da Etapa 7.3 (`docs/testes.md`), executado em 22/10/2026 ✔ | ✔ `Confiabilidade-restauracao-1-contagens-origem.png`, `-2-pg-dump-custom.png`, `-3-pg-restore.png`, `-4-contagens-restaurado.png`, `-5-api-no-banco-restaurado.png` (API apontada para o banco restaurado), `-5-login-listagem.png`, `-6-escrita-no-restaurado.png` (a pessoa nova só no banco restaurado) | Aprovado |
-| Implantação e backup | Sistema em produção com HTTPS; cópia diária automática do banco com retenção de 7 dias | `SaudeTests` (1: `GET /api/saude` 200 sem sessão, healthcheck do contêiner); manual na VPS (02/11/2026): `db` e `api` healthy, `/api/saude` = `{"situacao":"ok"}`, `deploy/backup.sh` gerou `koinoniahub-20261102-2227.dump` (60 KB), cron das 03:00 agendado, base de exemplo restaurada com `pg_restore` a partir do dump local (Entrega F em `docs/testes.md`) | ✔ `RNF-2.3-saude-hsts-vps.png`, `Confiabilidade-backup-cron-vps.png` | Aprovado |
+| Implantação e backup | Sistema em produção com HTTPS e verificação de saúde nos três contêineres, e cópia diária automática do banco com retenção de 7 dias | `SaudeTests` (1: `GET /api/saude` 200 sem sessão, healthcheck do contêiner); manual na VPS (02/11/2026): `db` e `api` healthy, `/api/saude` = `{"situacao":"ok"}`, `deploy/backup.sh` gerou `koinoniahub-20261102-2227.dump` (60 KB), cron das 03:00 agendado, base de exemplo restaurada com `pg_restore` a partir do dump local (Entrega F em `docs/testes.md`). Na publicação de 19/12/2026 (`daabcb2`, `docs/testes.md`), db, api e caddy ficaram `healthy` pelos `HEALTHCHECK` das imagens, as contagens das onze tabelas ficaram iguais antes e depois, e, depois do reinício do servidor, os três serviços voltaram sozinhos como `healthy` (`restart: unless-stopped`) | ✔ `RNF-2.3-saude-hsts-vps.png`, `Confiabilidade-backup-cron-vps.png`, `SEG-caddy-sem-root-vps-healthy-uid-1000.png`, `Confiabilidade-reinicio-vps-20261219.png` | Aprovado |
 
 **Resumo:** 23 linhas, 23 aprovadas.
 
 ## 5. Lacunas conhecidas de Segurança
 
-Requisitos implementados por um mecanismo comum (atributo de perfil, guarda da turma ou filtro
-pela igreja do token), sem teste próprio. Nenhum comportamento divergente foi observado; falta só
-a prova.
+Nenhuma desde 19/12/2026. Os requisitos listados aqui eram atendidos por um mecanismo comum (atributo de perfil, guarda
+da turma ou filtro pela igreja do token), sem teste próprio. Todos ganharam teste da recusa pela API, e nenhum
+comportamento divergente apareceu:
 
-- **12.1** — parentescos restritos à gestão: nenhum `POST`/`DELETE` de parentesco com perfil não
-  gestor.
-- **17.1, 18.1** — cadastrar e editar turma só pela gestão: sem teste.
-- **7.1, 8.1, 9.1, 21.1, 22.1, 41.1** — operações de gestão: a restrição só está testada no front
-  (menu e abas); a API usa o mesmo `[Authorize(Roles = "Admin,Pastor,Superintendente")]` do
-  `GET /api/pessoas`, cujo 403 ao Professor o E2E-05 confere (10.1). O 38.1 também é testado, mas
-  a restrição está no próprio controller, não no atributo.
-- **7.2, 8.2** — dados pessoais por perfil e atribuição: só a leitura tem teste
-  (`RF11_PessoaAcessoTests`); nenhum `POST`/`PUT /api/pessoas` com perfil não gestor (mesmo
-  atributo do `GET /api/pessoas`).
-- **24.1, 25.1, 27.1, 29.1, 30.1, 35.1, 36.1, 37.1** — gestão ou atribuição: sem 403 próprio; o
-  guarda `GarantirOperacaoNaTurmaAsync` é o mesmo das RNFs 28.1, 33.1 e 45.1, testadas. Em 31.1 e
-  32.1 o 403 testado é o da conta Usuario (perfil), não o do Professor sem atribuição.
-- **7.4, 17.3** — isolamento por igreja em pessoa e turma: só aula e igreja têm teste cruzando
-  igrejas.
+| RNFs | Teste próprio | Desde |
+| --- | --- | --- |
+| 7.4, 17.3 | `RF7_RF17_IsolamentoIgrejaTests` | 07/12/2026 |
+| 17.1, 18.1 | `RF17_RF18_TurmaTests.CadastrarEEditar_ComoProfessor_Retorna403ENadaMuda` | 07/12/2026 |
+| 21.1, 22.1 | `RF22_EncerrarAtribuicaoTests.CriarEditarEEncerrar_ComoProfessor_Retorna403ENadaMuda` | 07/12/2026 |
+| 24.1, 25.1 | `RF24_RF25_MateriaTests.ProfessorComAtribuicao_CriaNaSuaTurma_EForaDelaOuComPerfilUsuarioRecebe403` | 07/12/2026 |
+| 7.1, 7.2, 8.1, 8.2, 9.1, 12.1, 41.1 | `RF7_RF12_RF41_EscritaSoDaGestaoTests` (6) | 19/12/2026 |
+| 27.1, 29.1, 30.1, 31.1, 32.1, 35.1, 36.1, 37.1 | `RF27_RF37_ProfessorSemAtribuicaoTests` (6) | 19/12/2026 |
+
+Os testes de 19/12/2026 têm prova reversa: sem o `[Authorize(Roles = ...)]` nas rotas de pessoas, parentescos e
+importação, ou sem a recusa por falta de atribuição no guarda da turma, os casos reprovam (`docs/testes.md`, bloco
+"Testes de recusa da API por perfil").
 
 ## 6. Notas para o texto do TCC
 
@@ -724,3 +721,137 @@ G6. O código novo é contado desde a versão de referência de 23/10/2026. Prin
 - O perfil de regras do SonarCloud muda com o tempo: em 07/11/2026 uma regra passou a apontar 27
   linhas sem que o código tivesse mudado. O gate só reprovou pela linha que estava no código
   novo, e as 27 foram corrigidas no mesmo dia (seção 8.6).
+
+### 8.9 Análise de 19/12/2026 (versão publicada)
+
+Na análise do commit `daabcb2` (19/12/2026), a versão publicada no servidor, os dois Quality Gates passaram.
+
+| Métrica | API | Web |
+| --- | --- | --- |
+| Quality Gate | **Passed** | **Passed** |
+| Linhas de código | 7.594 | 17.348 |
+| Security · Reliability · Maintainability | **A** · **A** · **A** (0 vulnerabilidades, 0 bugs) | **A** · **A** · **A** (0 vulnerabilidades, 0 bugs) |
+| Security Hotspots | 0 | 0 |
+| Cobertura total | **91,8 %** | **72,7 %** |
+| Cobertura do código novo | 95,6 % sobre 790 linhas | 87,8 % sobre 1.811 linhas |
+| Duplicação total | 2,6 % | 0,7 % |
+| Duplicação do código novo | 0,8 % | 0,16 % |
+| Apontamentos abertos | 18 | 21 |
+| Testes importados | 336 | não importados (só o lcov) |
+
+O código novo é contado desde a versão de referência de 23/10/2026. Os 39 apontamentos abertos são todos do tipo code
+smell, sem efeito nas notas A. Na classificação por impacto do SonarCloud, 38 são de manutenibilidade e 1, o S8786, de
+confiabilidade. Dezenove apareceram depois da análise de 07/11/2026 (seção 8.6): 3 na API e 16 no Web.
+
+- **API (18):** S3776 ×7 (complexidade cognitiva, os mesmos métodos de relatórios, importação e pessoas mantidos como
+  trabalho futuro), S6968, S1192 ×2, CA1862 ×5, CA1861 ×2 e CA1822. Os 3 posteriores a 07/11 são CA1861 e CA1822 em
+  classes de teste e um S1192 (o texto "Critico" repetido em `RelatorioEbdServico`).
+- **Web (21):** S3776 ×2, S3358 ×4, S4666 ×3, S7721 ×2, S4624, S8786, S6582 ×3, S1874 ×2, S7776 e S1135 ×2. Os 16
+  posteriores a 07/11 estão no código de dezembro: navegação de volta (`origemNavegacao.ts`), filtros na URL, painéis,
+  diálogos e o visual de 17/12 (seletores CSS repetidos em `style.css` e `BarraTopo.vue`).
+- **Falso positivo:** os dois S1135 ("TODO") estão na palavra "todos" de dois comentários (`PaginaLogin.vue` e
+  `MenuLateral.vue`), sem tarefa pendente.
+- **Justificado:** o S8786 aponta a expressão `/\/+$/`, que tira a barra do fim do caminho em `origemNavegacao.ts`. Ela
+  só recebe o caminho da navegação do próprio usuário, roda no navegador dele e não recebe entrada de terceiros.
+- Os demais ficam como manutenção, sem defeito associado, junto com os S3776 já registrados como trabalho futuro.
+
+A cobertura total subiu de 82,4 % para 91,8 % na API e de 65,5 % para 72,7 % no Web desde a seção 8.6.
+
+## 9. Desempenho e publicação final (19/12/2026)
+
+As RNFs de desempenho (2.4, 3.3, 6.3, 10.3, 20.3, 32.4, 34.2, 35.2, 36.2, 37.2 e 38.2) pedem que a operação termine
+em até 3 segundos em condições normais de uso. A medição foi feita no servidor implantado, na versão publicada em
+19/12/2026, com os dois scripts de `deploy/desempenho/` (como rodar e o que cada um mede no `README.md` da pasta).
+Procedimento e prints em `docs/testes.md`, bloco "Publicação final no servidor e medição de desempenho".
+
+### 9.1 Publicação
+
+Versão `daabcb2`, depois de 72 commits desde a publicação anterior (`3c2542f`, 15/11/2026), sem migration nova. As
+imagens novas trazem `HEALTHCHECK` na API e no Caddy, e o Caddy roda como `uid=1000`. Depois da publicação, db, api e
+caddy ficaram `healthy`, o site respondeu `HTTP/2 200` com HSTS e as contagens das onze tabelas ficaram iguais às de
+antes. Um reinício do servidor, para as atualizações de segurança, trouxe os três serviços de volta sozinhos como
+`healthy`.
+
+### 9.2 Operações uma a uma (`medir-desempenho.sh`)
+
+19/12/2026, 22:47:48, da máquina do autor em rede residencial, 10 medidas por rota depois de 1 de aquecimento. Turma
+Adolescentes, período de 20/09 a 19/12/2026 (os 90 dias que a tela abre), chamada da aula mais recente, resumo do dia
+06/12/2026. Contas de exemplo de Admin, Professor e aluno. O Painel do Professor carregou 1 turma, e o do aluno, 2.
+
+| RF | Operação | n | Mediana (s) | Máximo (s) | Não 200 |
+| --- | --- | --- | --- | --- | --- |
+| RF2 | Login (sessão nova a cada medida) | 10 | 0,234 | 0,247 | 0 |
+| RF3 | Painel da gestão (`painel-gestao`) | 10 | 0,165 | 0,192 | 0 |
+| RF3 | Painel do Professor (carga da tela) | 10 | 0,296 | 0,307 | 0 |
+| RF3 | Painel do aluno (carga da tela) | 10 | 0,275 | 0,293 | 0 |
+| RF6 | Minha frequência (aluno) | 10 | 0,124 | 0,136 | 0 |
+| RF10 | Lista de pessoas | 10 | 0,188 | 0,202 | 0 |
+| RF20 | Lista de turmas | 10 | 0,123 | 0,135 | 0 |
+| RF20 | Turma | 10 | 0,125 | 0,139 | 0 |
+| RF20 | Aulas da turma | 10 | 0,166 | 0,178 | 0 |
+| RF20 | Alunos da turma | 10 | 0,126 | 0,146 | 0 |
+| RF20 | Matérias da turma | 10 | 0,125 | 0,139 | 0 |
+| RF20 | Atribuições da turma | 10 | 0,125 | 0,137 | 0 |
+| RF32 | Abrir a chamada | 10 | 0,127 | 0,240 | 0 |
+| RF34 | Presenças do aluno | 10 | 0,158 | 0,168 | 0 |
+| RF35 | Frequência da turma | 10 | 0,161 | 0,169 | 0 |
+| RF36 | Acompanhamento | 10 | 0,128 | 0,141 | 0 |
+| RF37 | Ranking de faltas | 10 | 0,131 | 0,146 | 0 |
+| RF38 | Resumo do dia | 10 | 0,128 | 0,141 | 0 |
+
+Limite das RNFs: 3 s por operação. O maior tempo medido foi 0,307 s, na carga do Painel do Professor.
+
+### 9.3 Sessões simultâneas (`medir-simultaneo.mjs`)
+
+19/12/2026, 23:04:47, da mesma máquina, Node v22.17.0, 3 ondas por rodada. Em cada onda, todas as sessões começam
+juntas e cada uma abre a chamada da sua aula, salva a chamada com os 15 alunos da turma de teste e lê os três
+relatórios da turma Adolescentes no mesmo período.
+
+| Operação | 10 sessões: mediana (s) | p95 (s) | Máximo (s) | Erros | 30 sessões: mediana (s) | p95 (s) | Máximo (s) | Erros |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Abrir a chamada (RF32) | 0,080 | 0,269 | 0,271 | 0 | 0,132 | 0,221 | 0,234 | 0 |
+| Salvar a chamada (RF32) | 0,158 | 0,184 | 0,260 | 0 | 0,422 | 0,728 | 0,734 | 0 |
+| Frequência da turma (RF35) | 0,051 | 0,065 | 0,066 | 0 | 0,102 | 0,173 | 0,183 | 0 |
+| Acompanhamento (RF36) | 0,051 | 0,065 | 0,067 | 0 | 0,101 | 0,141 | 0,153 | 0 |
+| Ranking de faltas (RF37) | 0,054 | 0,091 | 0,091 | 0 | 0,089 | 0,128 | 0,144 | 0 |
+
+Com 10 sessões são 30 medidas por operação, e com 30 sessões, 90. Duração das ondas, do início até a última resposta
+de todas as sessões: 0,635 s, 0,403 s e 0,402 s com 10 sessões, e 1,162 s, 0,879 s e 0,872 s com 30. O maior tempo
+foi 0,734 s, ao salvar a chamada com 30 sessões, cerca de um quarto do limite de 3 s.
+
+A medição gravou uma turma de teste própria (1 matéria, 16 pessoas, 16 vínculos, 40 aulas Em aberto e cerca de 600
+presenças), removida em seguida pelo SQL gerado pelo script, com backup antes. As contagens das onze tabelas depois da
+limpeza ficaram iguais às de antes.
+
+### 9.4 Como ler os tempos
+
+- **Os tempos incluem a rede** entre a máquina do autor, em rede residencial, e o servidor. São o tempo que um usuário
+  naquela rede espera pela resposta, não o tempo de processamento do servidor.
+- **As leituras saem mais rápidas no cenário simultâneo por causa do método.** O `medir-desempenho.sh` chama o `curl`
+  uma vez por medida, e cada medida abre uma conexão nova, com o aperto de mão TCP e TLS dentro do tempo. O
+  `medir-simultaneo.mjs` mantém as conexões abertas entre as requisições da mesma execução, como o navegador faz, e a
+  maior parte das medidas não paga essa abertura. Por isso a frequência da turma leva 0,161 s numa e 0,051 s na outra,
+  com 10 sessões. A primeira onda de cada rodada é a mais longa (0,635 s e 1,162 s) porque é nela que as conexões são
+  abertas.
+- **Os painéis do Professor e do aluno** não têm rota própria: a tela carrega em duas etapas, e o tempo é a requisição
+  mais lenta da primeira etapa mais a mais lenta da segunda.
+- **Limites:** um único cliente, numa única rede e num único horário. As sessões simultâneas saem da mesma máquina e
+  usam a mesma conta de gestão, então o caminho de autorização do Professor não entra no cenário simultâneo.
+
+### 9.5 Comparação com a medição de 08/11/2026
+
+A medição de 08/11/2026 (monografia, Tabela 3) usou o mesmo método do `medir-desempenho.sh`, com uma conexão nova por
+medida, também de um computador em Ji-Paraná. Só três linhas têm equivalente direto:
+
+| Operação | 08/11/2026: mediana / máximo (s) | 19/12/2026: mediana / máximo (s) |
+| --- | --- | --- |
+| Lista de turmas | 0,147 / 0,177 | 0,123 / 0,135 |
+| Aulas da turma | 0,182 / 0,209 | 0,166 / 0,178 |
+| Lista de pessoas | 0,227 / 0,569 | 0,188 / 0,202 |
+
+- A frequência da turma não é comparada: em novembro o período era o mês corrente, e em dezembro, os 90 dias que a
+  tela abre.
+- O Painel da gestão também não: em novembro era a soma de 9 requisições disparadas em paralelo por processos
+  separados, com 3 falhas de conexão em 10, e desde o Painel da gestão novo, de 12/12/2026, a tela faz uma requisição só, medida em
+  0,165 s de mediana, sem falha. Os painéis do Professor e do aluno, medidos com as requisições de cada etapa num só
+  processo e com as conexões reaproveitadas, também não tiveram falha.
